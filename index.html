@@ -380,6 +380,17 @@
   .partTile .pm{font-size:12px; color:var(--dim); line-height:1.45;}
   .partTile .sug{font-size:10px; font-weight:800; color:var(--gold); text-transform:uppercase; letter-spacing:.05em; vertical-align:2px;}
   .sumHead{font-size:16px; line-height:1.5; color:var(--text); background:var(--surface); border-left:3px solid var(--green-bright); padding:10px 12px; border-radius:8px; margin-bottom:12px;}
+.setSk{border:none;background:transparent;color:var(--faint);font-size:11px;padding:2px 4px;margin-left:2px;text-decoration:underline;cursor:pointer}
+.setSk.on{color:#F59E0B;text-decoration:none;font-weight:700}
+@media (min-width:900px){
+  .px,.header{max-width:1040px}
+  .exCard{display:inline-block;width:calc(50% - 8px);vertical-align:top;margin-right:12px;box-sizing:border-box}
+  .exCard:nth-of-type(2n){margin-right:0}
+  .partGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .statGrid{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+.inp{display:block;width:100%;box-sizing:border-box;background:var(--surface);border:1px solid var(--border2);border-radius:12px;color:var(--text);font-size:17px;padding:12px 14px;margin:4px 0 12px;font-family:inherit}
+.formLbl{display:block}
 </style>
 </head>
 <body>
@@ -450,12 +461,13 @@ const SESSION_META = {
   A:{label:"Lift A", sub:"Incline press · Pulldown · Leg press · Leg curl · Laterals", color:"#E0283F", icon:"dumbbell"},
   B:{label:"Lift B", sub:"RDL · DB press · Incline row · Split squat · Laterals", color:"#4C8DF6", icon:"dumbbell"},
   C:{label:"Lift C", sub:"Overhead press · Cable row · Leg ext · Hip thrust · Fly", color:"#2FA35A", icon:"dumbbell"},
-  Interval:{label:"Intervals", sub:"Treadmill · 6 × 3:00 @ 11.0 mph / 1:00 walk", color:"#E07020", icon:"flame"},
+  Interval:{label:"Intervals", sub:"Treadmill · from your interval library", color:"#E07020", icon:"flame"},
   Z2:{label:"Z2 Run", sub:"Easy run · 30–45 min · HR ≤ 141", color:"#3B82F6", icon:"wind"},
   Peloton:{label:"Peloton Z2", sub:"45 min easy, flex day", color:"#3B82F6", icon:"activity"},
   Micro:{label:"Micro session", sub:"Home · 10 min · push, pull, legs, laterals", color:"#8B5CF6", icon:"home"},
   Flex:{label:"Flex Day", sub:"Absorbs anything missed", color:"#D4A017", icon:"activity"},
   Erg:{label:"Row", sub:"WaterRower · intervals or steady", color:"#14B8A6", icon:"wave"},
+  LongRun:{label:"Long run", sub:"Easy, progression pace", color:"#F97316", icon:"wind"},
   Rest:{label:"Rest", sub:"Recovery", color:"#8B8F98", icon:"bed"},
   Done:{label:"Done for today", sub:"Already logged", color:"#4ADE80", icon:"check"},
   Push:{label:"Push (old program)", sub:"", color:"#8B8F98", icon:"dumbbell"},
@@ -919,10 +931,10 @@ function weekStatus(history, ref){
   const interval = es.some(intervalCounts);
   const homeIntervalShort = !interval && es.some(h=>h.sessionType==="Interval");
   const z4Backup = es.some(h=>h.sessionType==="Z2" && h.runLog && h.runLog.z4Finish);
-  const z2 = es.some(h=>h.sessionType==="Z2" || h.sessionType==="Peloton" || (h.sessionType==="Erg" && h.erg && h.erg.kind==="steady"));
+  const z2 = es.some(h=>h.sessionType==="Z2" || h.sessionType==="LongRun" || h.sessionType==="Peloton" || (h.sessionType==="Erg" && h.erg && h.erg.kind==="steady"));
   let z2Min = 0, warmMin = 0;
   es.forEach(h=>{
-    if(h.sessionType==="Z2" && h.runLog) z2Min += parseFloat(h.runLog.minutes)||0;
+    if((h.sessionType==="Z2" || h.sessionType==="LongRun") && h.runLog) z2Min += parseFloat(h.runLog.minutes)||0;
     if(h.sessionType==="Peloton") z2Min += parseFloat(h.z2Min)||0;
     if(h.sessionType==="Erg" && h.erg && h.erg.kind==="steady") z2Min += (h.erg.timeSec||0)/60 || (h.durationMin||0);
     if(h.warmupZ2Min) warmMin += parseFloat(h.warmupZ2Min)||0;
@@ -2088,6 +2100,7 @@ function pickPlace(p, kind){
 function exercisesFor(s, tier, place){ return buildSession(s, tier, place).list; }
 function enterWorkout(s){
   if(LIFTS.includes(s) && homeOnly() && (STATE.selectedTier||"Full")!=="Emergency" && !STATE._partsOK){ STATE.pendingLift = s; STATE.partsSel = STATE.partsSel && STATE.partsSel.length ? STATE.partsSel : partsSuggest(); goto("parts"); return; }
+  if(s==="Interval" && STATE.selectedIntPlace!=="home"){ goto(halfOn() ? "half" : "runLib"); return; }
   const tier = s==="Micro" ? "Emergency" : LIFTS.includes(s) ? (STATE.selectedTier || "Full") : null;
   const place = s==="Micro" || tier==="Emergency" ? "home" : LIFTS.includes(s) ? STATE.selectedPlace : s==="Interval" ? STATE.selectedIntPlace : null;
   STATE.activeSession = {sessionType:s, tier, place, date:isoDate(STATE.today), past: !!STATE.past};
@@ -2231,7 +2244,7 @@ function markComplete(){
       for(const k in ex.credits) credited[k] = round1((credited[k]||0) + ex.credits[k]*sets);
       if(v.w || v.w2 || v.r1 || v.r2 || extra.length){ const row = {id:ex.id, slot:ex.slot, name:ex.name, weight:v.w||"", reps1:v.r1||"", weight2:v.w2||v.w||"", reps2:v.r2||""};
         if(extra.length){ let lastW = v.w2||v.w||""; row.more = extra.map(m=>{ const w = String(m.w||"").trim() || lastW; lastW = w; return {weight:w, reps:String(m.r||"").trim()}; }); }
-        rec.exercises.push(row); }
+        if(skippedCount(v)) row.skipped = skippedCount(v); if(isBW(ex)) row.bw = true; rec.exercises.push(row); }
     });
     if(modsHaveData(STATE.activeSession.mods)) rec.mods = JSON.parse(JSON.stringify(STATE.activeSession.mods));
     rec.assumedPrescribed = !anyReps;
@@ -2325,12 +2338,12 @@ function render(){
   const v = STATE.view;
   html += v==="dashboard" ? renderDashboard() : v==="sleep" ? renderSleep() : v==="recommend" ? renderRecommend() : v==="workout" ? renderWorkout()
         : v==="timer" ? renderTimer() : v==="history" ? renderHistory() : v==="editInterval" ? renderEditInterval() : v==="library" ? renderLibrary()
-        : v==="rules" ? renderRules() : v==="settings" ? renderSettings() : v==="logPast" ? renderLogPast() : v==="progress" ? renderProgress() : v==="ergHome" ? renderErgHome() : v==="ergRun" ? renderErgRun() : v==="ergLog" ? renderErgLog() : v==="insights" ? renderInsights() : v==="parts" ? renderParts() : v==="summary" ? renderSummary() : v==="week" ? renderWeek() : v==="trends" ? renderTrends() : renderDashboard();
+        : v==="rules" ? renderRules() : v==="settings" ? renderSettings() : v==="logPast" ? renderLogPast() : v==="progress" ? renderProgress() : v==="ergHome" ? renderErgHome() : v==="ergRun" ? renderErgRun() : v==="ergLog" ? renderErgLog() : v==="insights" ? renderInsights() : v==="parts" ? renderParts() : v==="summary" ? renderSummary() : v==="week" ? renderWeek() : v==="trends" ? renderTrends() : v==="runLib" ? renderRunLib() : v==="runPrev" ? renderRunPrev() : v==="runGo" ? renderRunGo() : v==="runChk" ? renderRunChk() : v==="paces" ? renderPaces() : v==="half" ? renderHalf() : v==="editRec" ? renderEditRec() : renderDashboard();
   html += `</div>`;
   if(STATE.sheet && v==='workout') html += renderSheet();
   app.innerHTML = html;
   document.body.classList.toggle('sheetOpen', !!(STATE.sheet && v==='workout'));
-  document.body.classList.toggle('ergMode', v==='ergRun');
+  document.body.classList.toggle('ergMode', v==='ergRun' || v==='runGo');
   syncFilled(); renderClock();
   if(v==="timer") renderTimerDisplay();
   if(v==="ergRun") ergPaint();
@@ -2408,7 +2421,7 @@ function renderDashboard(){
     <div class="statline">${two?'Plan: 2 gym lifts + 2 micro sessions + intervals + Z2 · ':''}Minimum week (2 lifts + intervals + Z2 run): <b class="${minOk?'ok':'warn'}">${minOk?'met':minParts.join(' · ')}</b>${lastLine}<br>${z2Line}${timeLine}${specLine?`<br>${specLine}`:''}</div>
     <button class="heroBtn" onclick="startFlow()"><div><div class="big">What should I do today?</div><div class="small">Answer one question about sleep, get today's session</div></div><div>${icn('chevRight')}</div></button>
     <div class="nextChip">${homeOnly() ? `Lift day suggestion: <b>${esc(partsLabel(partsSuggest()))}</b> (trained longest ago; you choose)` : `Next in the rotation: <b>Lift ${next}</b>`}${two?' · 2-lift weeks':''}</div>
-    ${renderErgCard()}${renderWeekCard()}
+    ${renderRunCard()}${renderErgCard()}${renderWeekCard()}${renderBackupCard()}
     ${renderProgramCard()}
     <div class="sectionLabel" style="display:flex;justify-content:space-between;align-items:center">Weekly sets <button class="linkBtn" onclick="goto('progress')">Week over week ${icn('chevRight')}</button></div>
     ${renderSetsPanel()}
@@ -2502,7 +2515,8 @@ function exerciseCard(ex, allowLog, ctx){
     pairHTML = pr ? `<div class="pairLine">⇄ Superset with <b>${esc((equipById(pr.other)||{}).name||"")}</b>. ${pr.why}</div>` : `<div class="pairLine solo">Straight sets: 90 s rest, 2–3 min on heavy compounds in a strength month.</div>`;
   }
   const swapHTML = inWorkout && (ex.swappedFrom || ex.added) ? `<div class="swapLine">${ex.swappedFrom ? `Swapped in for ${esc(ex.swappedFrom)} · ${ex.swapScope==="today"?"today only":"every time"}` : `Added by you · ${ex.added==="today"?"today only":"every time"}`}</div>` : "";
-  const s2ph = pc && pc.s2!=null && pc.s2!==pc.s1 ? "try "+fmtLb(pc.s2) : "same";
+  const bwEx = isBW(ex);
+  const s2ph = bwEx ? "BW" : pc && pc.s2!=null && pc.s2!==pc.s1 ? "try "+fmtLb(pc.s2) : v.w ? fmtLb(v.w)+" (same)" : "same";
   return `<div class="exCard ${ex.spec?'spec':''} ${isLogged?'logged':''}" ${allowLog?`data-ex="${key}"`:''}>
     <div class="head"><div class="icon">${patIcn(ex.pattern)}</div><div class="name">${esc(ex.name)}</div>${allowLog?`<span class="doneChip">✓ Logged</span>`:''}${ex.pos?`<div class="slot">#${ex.pos}</div>`:''}</div>
     ${swapHTML}
@@ -2520,12 +2534,12 @@ function exerciseCard(ex, allowLog, ctx){
     ${allowLog && ctx && ctx.del ? ctx.del : ""}
     ${pc ? `<div class="prog ${pc.cls}">${pc.text}</div>` : ""}
     ${allowLog ? `<div class="setGrid">
-      <div></div><div class="sgH">Weight</div><div class="sgH">Reps</div>
-      <div class="sgL">Set 1</div><div class="inField"><input id="w_${key}" aria-label="Set 1 weight" inputmode="decimal" placeholder="${pc&&pc.s1!=null?'try '+fmtLb(pc.s1):'lb'}" value="${esc(v.w||'')}" oninput="updateLog('${key}','w',this.value)"></div><div class="inField"><input id="r1_${key}" aria-label="Set 1 reps" inputmode="numeric" placeholder="reps" value="${esc(v.r1||'')}" oninput="updateLog('${key}','r1',this.value)"></div>
-      <div class="sgL">Set 2</div><div class="inField"><input id="w2_${key}" aria-label="Set 2 weight" inputmode="decimal" placeholder="${s2ph}" value="${esc(v.w2||'')}" oninput="updateLog('${key}','w2',this.value)"></div><div class="inField"><input id="r2_${key}" aria-label="Set 2 reps" inputmode="numeric" placeholder="reps" value="${esc(v.r2||'')}" oninput="updateLog('${key}','r2',this.value)"></div>
+      <div></div><div class="sgH">${bwEx?'+ lb':'Weight'}</div><div class="sgH">Reps</div>
+      <div class="sgL">Set 1${skipBtn(key,1,v)}</div><div class="inField"><input id="w_${key}" aria-label="Set 1 weight" inputmode="decimal" placeholder="${bwEx?'BW':pc&&pc.s1!=null?'try '+fmtLb(pc.s1):'lb'}" value="${esc(v.w||'')}" oninput="updateLog('${key}','w',this.value)"></div><div class="inField"><input id="r1_${key}" aria-label="Set 1 reps" inputmode="numeric" placeholder="reps" value="${esc(v.r1||'')}" oninput="updateLog('${key}','r1',this.value)"></div>
+      <div class="sgL">Set 2${skipBtn(key,2,v)}</div><div class="inField"><input id="w2_${key}" aria-label="Set 2 weight" inputmode="decimal" placeholder="${s2ph}" value="${esc(v.w2||'')}" oninput="updateLog('${key}','w2',this.value)"></div><div class="inField"><input id="r2_${key}" aria-label="Set 2 reps" inputmode="numeric" placeholder="reps" value="${esc(v.r2||'')}" oninput="updateLog('${key}','r2',this.value)"></div>
       ${(v.more||[]).map((m,i)=>{ const n = i+3, last = i===(v.more.length-1);
         const prevW = i===0 ? (v.w2||v.w) : (v.more[i-1].w || v.w2 || v.w);
-        return `<div class="sgL">Set ${n}${last?` <button class="setX" aria-label="Remove set ${n}" onclick="removeSet('${key}')">×</button>`:''}</div><div class="inField"><input id="w${n}_${key}" aria-label="Set ${n} weight" inputmode="decimal" placeholder="${prevW?esc(prevW):'lb'}" value="${esc(m.w||'')}" oninput="updateMore('${key}',${i},'w',this.value)"></div><div class="inField"><input id="r${n}_${key}" aria-label="Set ${n} reps" inputmode="numeric" placeholder="reps" value="${esc(m.r||'')}" oninput="updateMore('${key}',${i},'r',this.value)"></div>`; }).join("")}
+        return `<div class="sgL">Set ${n}${skipBtn(key,n,v)}${last?` <button class="setX" aria-label="Remove set ${n}" onclick="removeSet('${key}')">×</button>`:''}</div><div class="inField"><input id="w${n}_${key}" aria-label="Set ${n} weight" inputmode="decimal" placeholder="${bwEx?'BW':prevW?esc(prevW)+' (same)':'lb'}" value="${esc(m.w||'')}" oninput="updateMore('${key}',${i},'w',this.value)"></div><div class="inField"><input id="r${n}_${key}" aria-label="Set ${n} reps" inputmode="numeric" placeholder="reps" value="${esc(m.r||'')}" oninput="updateMore('${key}',${i},'r',this.value)"></div>`; }).join("")}
     </div>
     <button class="addSetBtn" onclick="addSet('${key}')">+ Add set ${3 + (v.more||[]).length}</button>` : ""}
   </div>`;
@@ -2632,7 +2646,7 @@ function renderHistory(){
   b += STATE.history.map(h=>{
     const meta = SESSION_META[h.sessionType] || {label:h.sessionType, color:"#8B8F98", icon:"dumbbell"};
     const open = STATE.expandedHistory===h.id;
-    let extra = "", summary = "";
+    let extra = "", summary = ""; extra += editBtn(h);
     if(h.exercises && h.exercises.length) extra += h.exercises.map(ex=>{
       const w1 = ex.weight, w2 = ex.weight2 || ex.weight;
       const all = [[w1, ex.reps1||ex.reps], [w2, ex.reps2], ...(ex.more||[]).map(m=>[m.weight, m.reps])].filter(x=>x[1]);
@@ -2641,7 +2655,8 @@ function renderHistory(){
       return `<div class="exLine"><span>${esc(exName(ex))}</span><span>${txt}</span></div>`; }).join("");
     if(h.assumedPrescribed) extra += `<div class="meta">Sets counted as prescribed (no reps entered).</div>`;
     if(h.warmupZ2Min) extra += `<div class="meta">Elliptical warm-up: ${esc(h.warmupZ2Min)} min in Zone 2${h.repBlock?` · ${h.repBlock==="str"?"strength":"hypertrophy"} block`:''}</div>`;
-    if(h.intervalLog){
+    if(h.run){ extra += runHistExtra(h); }
+    else if(h.intervalLog){
       const L = h.intervalLog;
       summary = L.efficiencyPct!=null ? ` · <span style="color:var(--orange-bright)">${L.efficiencyPct}% eff.</span>` : "";
       extra += `<div class="meta">${esc(L.rounds||'?')} rounds × ${esc(L.intervalMin||'?')} min · recovery: ${esc(L.recoveryModality||'—')}<br>Warm-up ${esc(L.warmupMin||'?')} min · cool-down ${esc(L.cooldownMin||'?')} min<br>Z4: ${esc(L.z4Time||'not logged')} of ${esc(L.totalDuration||'not logged')}${L.efficiencyPct!=null?`<br><b style="color:var(--orange-bright)">Efficiency: ${L.efficiencyPct}%</b>`:''}${L.paceNotes?`<br><i>${esc(L.paceNotes)}</i>`:''}</div>
@@ -2791,7 +2806,7 @@ function renderSettings(){
     <div class="inField"><label for="sz2">Z2 cap / Z4 floor (HR)</label><div style="display:flex;gap:6px"><input id="sz2" inputmode="numeric" value="${ergZ2()}" onchange="saveSettings({...STATE.settings, ergZ2HR:Number(this.value)||141})"><input aria-label="Z4 floor" inputmode="numeric" value="${ergZ4()}" onchange="saveSettings({...STATE.settings, ergZ4HR:Number(this.value)||156})"></div></div></div>
     <div style="font-size:12px;color:var(--dim);margin:6px 0 4px;line-height:1.5">A 2k sets pacing until a benchmark row replaces it. Leave it blank and the first interval row is a 2k test.</div>
 
-    ${renderSyncSettings()}${renderObsSettings()}
+    ${renderRunSettings()}${renderSyncSettings()}${renderObsSettings()}
     <div class="sectionLabel">Markdown files</div>
     <label class="chk"><input type="checkbox" ${STATE.settings.mdOffer!==false?'checked':''} onchange="saveSettings({...STATE.settings, mdOffer:this.checked})"><span><b>Offer a .md file after every workout.</b> One Obsidian-ready note per session with the date, type and numbers in the frontmatter. ${inClaude?'Here in Claude it downloads; in the installed app it opens the share sheet, so you can pick Obsidian or Save to Files.':'Opens the share sheet: pick Obsidian or Save to Files.'}</span></label>
     <div class="twoCol"><button class="ghostBtn" onclick="saveMdRange(7)">Last 7 days</button><button class="ghostBtn" onclick="saveMdRange(99999)">Everything (${STATE.history.filter(h=>h.sessionType!=="Rest").length})</button></div>
@@ -3200,7 +3215,7 @@ function ergTpl(id){
       segs:[easy("Warm-up",300), ...main, cool]};
   }
   if(id==="t2k") return {id:"t2k", kind:"test", name:"2,000 m benchmark", why:"Sets your pacing for the next block. First 500 m about 2 s slower than you think; empty the tank in the last 500.",
-    segs:[easy("Warm-up",480), ...[1,2,3].flatMap(i=>[{l:`Burst ${i} of 3 · race pace`, t:20, z:"hard", hr:"rising", spm:"28–32", burst:true}, {l:i<3 ? `Easy row · burst ${i+1} next` : "Easy row", t:20, z:"rest", hr:"easy", spm:"18–20"}]), {l:"Rest · set the A1 to a 2,000 m distance workout", t:150, z:"rest", hr:"easy", spm:"—"}, {l:"2,000 m all out", t:0, z:"test", hr:"max", spm:"28–32"}, cool]};
+    segs:[easy("Warm-up",300), ...[1,2,3].flatMap(i=>[{l:`Burst ${i} of 3 · race pace`, t:20, z:"hard", hr:"rising", spm:"28–32", burst:true}, {l:i<3 ? `Easy row · burst ${i+1} next` : "Easy row", t:20, z:"rest", hr:"easy", spm:"18–20"}]), {l:"Rest · set the A1 to a 2,000 m distance workout", t:90, z:"rest", hr:"easy", spm:"—"}, {l:"2,000 m all out", t:0, z:"test", hr:"max", spm:"28–32"}, cool]};
   const b = ERG_INT.find(x=>x.id===id) || ERG_INT[0];
   const reps = lvl==="new" ? Math.max(2, Math.round(b.reps*0.67)) : lvl==="exp" ? Math.round(b.reps*1.25) : b.reps;
   const segs = [easy("Warm-up · finish with 3 × 10 firm strokes", 480)];
@@ -3273,7 +3288,7 @@ function renderErgHome(){
   let b = `<button class="back" onclick="STATE.ergKindPick=null;STATE.ergSkipTest=false;goto('dashboard')">${icn('chevLeft')} Back</button>
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px"><div style="font-size:22px;font-weight:800">Row</div><button class="linkBtn" onclick="goto('insights')">Insights ${icn('chevRight')}</button></div>
     <div style="font-size:12px;color:var(--dim);margin-bottom:14px">WaterRower Hybrid · A1 · ${per} row${per>1?"s":""} a week · ${ERG_LEVEL_LBL[ergLevel()].toLowerCase()}${k2?` · 2k ${fmtTime(k2*4)}`:''}</div>`;
-  b += renderMdOffer() + ergRecoverHTML();
+  b += renderMdOffer() + ergRecoverHTML() + ergTotalsHTML();
   b += `<div class="statline">This week: <b class="${w.all.length>=per?'ok':''}">${w.all.length} of ${per} rows</b> · intervals <b class="${st.intensityDone?'ok':'warn'}">${st.intensityDone?'done':'owed'}</b> · Zone 2 <b class="num">${Math.round(st.z2Min)} min</b> of 180</div>`;
   b += `<div class="ergHero"><div class="k">${t.kind==="steady"?"Steady row · counts as Zone 2":t.kind==="test"?"Benchmark":"Interval row · counts as intervals"}</div>
     <div class="n">${esc(t.name)}</div><div class="s">${Math.round(ergTplSec(t)/60)} min with warm-up and a 5-minute cool-down. ${t.why}</div>
@@ -3585,7 +3600,7 @@ async function saveMdRange(days){
 }
 function offerMd(rec){
   if(rec.sessionType==="Rest") return;
-  if(obsReady() && STATE.settings.obsAuto!==false && obsSend(rec)) return;
+  if(obsReady() && STATE.settings.obsAuto===true && obsSend(rec)) return;
   if(STATE.settings.mdOffer!==false || obsReady()) STATE.mdOffer = rec.id;
 }
 function renderMdOffer(){
@@ -4080,7 +4095,7 @@ function renderObsSettings(){
   return `<div class="sectionLabel">Obsidian</div>
     <div class="twoCol"><div class="inField"><label for="obsV">Vault name (exactly as in Obsidian)</label><input id="obsV" value="${esc(STATE.settings.obsVault||'')}" placeholder="My Vault" onchange="saveSettings({...STATE.settings, obsVault:this.value.trim()}).then(render)"></div>
     <div class="inField"><label for="obsF">Folder</label><input id="obsF" value="${esc(STATE.settings.obsFolder||'Training/Workouts')}" onchange="saveSettings({...STATE.settings, obsFolder:this.value.trim()||'Training/Workouts'})"></div></div>
-    <label class="chk" style="margin-top:8px"><input type="checkbox" ${STATE.settings.obsAuto!==false?'checked':''} onchange="saveSettings({...STATE.settings, obsAuto:this.checked})"><span><b>Send every workout to Obsidian when I tap Save.</b> The note goes straight into the folder above (Obsidian opens for a second; swipe back). Off: a "Save to Obsidian" button appears instead. Obsidian Sync carries the note to your other devices.</span></label>
+    <label class="chk" style="margin-top:8px"><input type="checkbox" ${STATE.settings.obsAuto===true?'checked':''} onchange="saveSettings({...STATE.settings, obsAuto:this.checked})"><span><b>Send every workout to Obsidian when I tap Save.</b> The note goes straight into the folder above (Obsidian opens for a second; swipe back). Off: a "Save to Obsidian" button appears instead. Obsidian Sync carries the note to your other devices.</span></label>
     ${obsReady()?`<button class="ghostBtn" onclick="vaultStarter()">Get the Obsidian dashboard (Workouts.base + Training.md)</button>`:''}`;
 }
 
@@ -4424,6 +4439,382 @@ function renderTrends(){
 }
 
 /* ============================================================
+   RUNNING: paces, interval library, treadmill timer, half marathon plan
+   ============================================================ */
+const RUN_PACE_KEYS = [
+  ["mile","Mile pace","9/10 effort: what you could race for one mile"],
+  ["k5","5K pace","7–8/10: what you could race for about 3 miles"],
+  ["k10","10K pace","6–7/10: what you could race for about 6 miles"],
+  ["tempo","Tempo pace","6/10: comfortably uncomfortable"],
+  ["half","Half marathon pace","Goal race pace"],
+  ["mar","Marathon pace","Steady and long"],
+  ["rec","Recovery pace","4–5/10: you can talk freely"]];
+const RUN_PACE_LBL = Object.fromEntries(RUN_PACE_KEYS.map(k=>[k[0],k[1].replace(" pace","")]));
+RUN_PACE_LBL.best = "Best"; RUN_PACE_LBL.hill = "Hill";
+const RUN_KM = 1.609344;
+/* Pace chart rows: best mile, then avg per km for 5K, 10K, tempo, half, marathon, recovery (km). */
+const RUN_TIERS = [
+  ["5:00","3:25","3:35","3:45","3:43","3:53","4:20"],["5:30","3:43","3:54","4:00","4:02","4:14","4:40"],
+  ["6:00","4:03","4:12","4:20","4:30","4:25","5:05"],["6:30","4:24","4:35","4:45","4:42","4:58","5:30"],
+  ["7:00","4:45","4:54","5:05","5:10","5:20","5:50"],["7:30","5:03","5:15","5:30","5:26","5:41","6:10"],
+  ["8:00","5:24","5:35","5:50","5:54","6:03","6:30"],["8:30","5:42","5:54","6:10","6:09","6:22","6:50"],
+  ["9:00","6:00","6:15","6:30","6:37","6:43","7:10"],["9:30","6:21","6:36","6:50","6:53","7:05","7:35"],
+  ["10:00","6:40","6:54","7:10","7:18","7:27","7:55"],["10:30","7:00","7:12","7:30","7:33","7:49","8:15"],
+  ["11:00","7:15","7:30","7:50","8:00","8:04","8:30"],["11:30","7:36","7:51","8:10","8:13","8:17","8:45"],
+  ["12:00","7:54","8:09","8:30","8:45","8:32","9:00"]];
+function rpSec(s){ const p = String(s||"").trim().split(":"); if(p.length!==2) return null; const v = (+p[0])*60 + (+p[1]); return isFinite(v) && v>0 ? v : null; }
+function rpFmt(sec){ if(!sec) return "—"; sec = Math.round(sec); return Math.floor(sec/60)+":"+String(sec%60).padStart(2,"0"); }
+function rpMph(sec){ return sec ? (3600/sec).toFixed(1) : "—"; }
+function runTier(i){ const r = RUN_TIERS[i], km = x=>Math.round(rpSec(x)*RUN_KM);
+  return {mile:rpSec(r[0]), k5:km(r[1]), k10:km(r[2]), tempo:km(r[3]), half:km(r[4]), mar:km(r[5]), rec:km(r[6]), tier:r[0]}; }
+function runPaces(){ return STATE.settings.runPaces || null; }
+function runPaceOf(key){ const P = runPaces() || runTier(2); if(key==="best") return P.mile ? P.mile - 10 : null; return P[key] || null; }
+
+/* ---- workout definitions ----
+   Segments: {k:"warm"|"work"|"rec"|"cool", t:sec | d:metres, p:pace key | mph+inc, l:label} */
+const W = (t,p,l)=>({k:"work",t,p,l}), RC = t=>({k:"rec",t:Math.min(t,120),p:"rec",l:"Recovery"}), WU = (t=300)=>({k:"warm",t,p:"rec",l:"Warm-up"}), CD = (t=300)=>({k:"cool",t,p:"rec",l:"Cool-down"});
+function interleave(work, recs){ const out = []; work.forEach((w,i)=>{ out.push(w); if(i<work.length-1 && recs(i,w)!=null) out.push(RC(recs(i,w))); }); return out; }
+const RUN_LIB = [
+  {id:"r1", name:"Mile/5K intervals", kind:"Intervals", segs:()=>[WU(), ...interleave([1,2,3].flatMap(()=>[W(90,"k5"), W(45,"mile"), W(45,"mile"), W(45,"mile")]), ()=>60), CD()]},
+  {id:"r2", name:"Mixed pace", kind:"Intervals", note:"Each pair runs straight through with no break, then recover.", segs:()=>[WU(), W(240,"rec","Recovery pace"), W(60,"mile"), RC(60), W(180,"k10"), W(60,"mile"), RC(90), W(120,"k5"), W(60,"mile"), RC(120), W(60,"mile"), W(60,"best"), CD()]},
+  {id:"r3", name:"Pyramid", kind:"Intervals", segs:()=>[WU(), W(60,"mile"), RC(30), W(300,"k5"), RC(120), W(600,"k10"), RC(120), W(300,"k5"), RC(120), W(60,"mile"), CD()]},
+  {id:"r4", name:"30-second repeats", kind:"Intervals", segs:()=>[WU(), ...interleave(Array.from({length:20},(_,i)=>W(30, i===0||i===10 ? "k5" : "mile")), ()=>60), CD()]},
+  {id:"r5", name:"Speed pyramid", kind:"Intervals", segs:()=>{ const w = [[300,"k10"],[150,"k5"],[60,"mile"],[30,"best"],[30,"best"],[60,"mile"],[150,"k5"],[300,"k10"]].map(x=>W(x[0],x[1]));
+    return [WU(360), ...interleave(w, (i,x)=>["k10","k5"].includes(x.p) ? 90 : 60), CD()]; }},
+  {id:"r6", name:"5K repeats", kind:"Intervals", segs:()=>[WU(), ...interleave(Array.from({length:10},()=>W(120,"k5")), i=>i===3||i===7 ? 120 : 60), CD()]},
+  {id:"r7", name:"Tempo (8K)", kind:"Tempo", note:"Set by distance: 2 km easy, 8 km tempo, 2 km easy.", segs:()=>[{k:"warm",d:2000,p:"rec",l:"Warm-up"}, {k:"work",d:8000,p:"tempo",l:"Tempo"}, {k:"cool",d:2000,p:"rec",l:"Cool-down"}]},
+  {id:"r8", name:"Three-pace sets", kind:"Intervals", segs:()=>[WU(), ...interleave([..."kkk"].map(()=>W(90,"k5")).concat([..."kkk"].map(()=>W(90,"k10")), [..."kkk"].map(()=>W(90,"mile"))), ()=>90), CD()]},
+  {id:"r9", name:"10K repeats", kind:"Intervals", segs:()=>[WU(), ...interleave(Array.from({length:5},()=>W(300,"k10")), ()=>120), CD()]},
+  {id:"r10", name:"Long sets", kind:"Intervals", segs:()=>[WU(), ...interleave([1,2,3].flatMap(()=>[W(480,"k10"), W(240,"k5"), W(120,"mile")]), ()=>120), CD()]},
+  {id:"r11", name:"5K and tempo sandwich", kind:"Intervals", segs:()=>[WU(), W(120,"k5"), RC(60), W(120,"k5"), RC(60), W(120,"k5"), RC(60), W(600,"tempo"), RC(120), W(120,"k5"), RC(60), W(120,"k5"), RC(60), W(120,"k5"), CD()]},
+  {id:"r12", name:"Hill HIIT (advanced)", kind:"Hills", note:"Fixed treadmill speeds and inclines.", segs:()=>{ const H = (t,mph,inc,k,l)=>({k,t,mph,inc,l});
+    const main = [[90,6.8,7,60],[90,7.2,6,90],[120,7.0,8,60],[60,7.7,6,90],[150,7.0,9,60],[60,7.7,7,60],[90,7.2,8,45],[90,7.7,9,60],[120,7.0,10,105]];
+    return [H(120,5.5,1,"warm","Warm-up"), H(90,6.0,2,"warm","Warm-up"), H(90,6.5,3,"warm","Warm-up"),
+      ...main.flatMap((m,i)=>[H(m[0],m[1],m[2],"work",`Hill ${i+1} of 9`), H(m[3],5.5,1,"rec","Recovery")]), H(300,5.0,1,"cool","Cool-down")]; }}];
+
+/* ---- half marathon plan: weeks to go 12 → 1, five runs each ---- */
+const REC = (t,l)=>({type:"rec", t, name:l||`${Math.round(t/60)} min recovery run`});
+const RECD = (km,l)=>({type:"rec", km, name:l});
+const LONG = (km,l)=>({type:"long", km, name:l||`${km} km long run`});
+const LONGT = (t,l)=>({type:"long", t, name:l});
+const SPD = (name, segs, note)=>({type:"speed", name, segs, note});
+const lib = id=>RUN_LIB.find(w=>w.id===id).segs;
+const HALF_PLAN = {
+  12:[REC(900), SPD("Hill sprints", ()=>[WU(), ...interleave([1,2,3,4,5].flatMap(()=>[W(45,"k10","Hill · 10K effort"), W(15,"best","Hill · best effort")]), (i,x)=>x.p==="k10" ? 75 : 45), CD()], "On a treadmill, set 5% incline for the hard parts and run by effort."), REC(1800), LONG(8,"8 km (5 mi) long run"), SPD("Triple 7s", ()=>[WU(), ...interleave([1,2,3].map(()=>W(420,"k5")), ()=>150), CD()])],
+  11:[REC(900), SPD("The rundown", ()=>[WU(), ...interleave([["mile",3],["k5",3],["mile",2],["k5",2],["mile",1],["k5",1]].flatMap(([p,n])=>Array.from({length:n},()=>W(p==="mile"?60:120,p))), (i,x)=>x.p==="mile"?60:90), CD()]), REC(2400), LONG(10,"10 km (6.2 mi) long run"), SPD("Tempo 25", ()=>[WU(420), W(1500,"tempo"), CD()])],
+  10:[REC(900), SPD("Mile/5K intervals", lib("r1")), REC(1800), LONG(10,"10 km (6.2 mi) long run"), SPD("Progression tempo", ()=>[WU(), W(1380,"tempo","Progression tempo: start easier, finish faster"), CD()])],
+  9:[REC(900), SPD("30-second repeats", lib("r4")), REC(2700), LONG(12.5,"12.5 km (8 mi) long run"), SPD("Hill ladder", ()=>[WU(), ...interleave([1,2,3].flatMap(()=>[W(60,"k10","Hill · 10K effort"), W(45,"k5","Hill · 5K effort"), W(30,"mile","Hill · mile effort")]), (i,x)=>({k10:120,k5:90,mile:60})[x.p]), CD()], "Set 5–6% incline for the hard parts and run by effort.")],
+  8:[REC(900), SPD("Mixed pace", lib("r2")), REC(1860), LONG(15,"15 km (9.5 mi) long run"), SPD("Pyramid", lib("r3"))],
+  7:[REC(900), SPD("5K repeats", lib("r6")), REC(2100), LONG(16,"16 km (10 mi) long run"), SPD("Fartlek 1/1", ()=>[WU(), ...Array.from({length:15},(_,i)=>i%2 ? W(60,"rec","Easy") : W(60,"k5","Hard")), CD()])],
+  6:[REC(900), SPD("Speed pyramid", lib("r5")), REC(2100), SPD("Tempo (8K)", lib("r7")), LONG(16,"16 km (10 mi) long run")],
+  5:[REC(900), SPD("Rhythm and roll", ()=>[WU(), ...interleave([W(30,"mile"), W(30,"k5"), W(30,"k5"), W(30,"k5"), W(30,"k5"), W(180,"k10"), W(30,"k5"), W(30,"k5"), W(30,"k5"), W(30,"k5"), W(30,"mile")], ()=>30), CD()]), REC(2700), LONG(13.1,"13.1 km (8 mi) dress rehearsal"), SPD("5K and tempo sandwich", lib("r11"))],
+  4:[REC(900), SPD("10K repeats", lib("r9")), REC(2700), LONGT(5400,"90-minute long run"), SPD("Fartlek 2/1", ()=>[WU(), ...Array.from({length:14},(_,i)=>i%2 ? W(60,"rec","Easy") : W(120,"k5","Hard")), CD()])],
+  3:[REC(900), SPD("Long sets", lib("r10")), REC(3600), SPD("Bring it down", ()=>[WU(), W(300,"rec","Recovery pace"), W(240,"k10"), W(180,"k5"), W(120,"mile"), W(60,"best"), CD()], "One continuous progression: no breaks between paces."), LONGT(3600,"60-minute long run")],
+  2:[REC(900), SPD("Stronger faster", ()=>[WU(), ...[1,2,3].flatMap((r,ri)=>[W(180,"k5"), RC(120), ...interleave([1,2,3,4].map(()=>W(30,"mile")), ()=>60), ...(ri<2?[RC(60)]:[])]), CD()]), RECD(5,"5 km (3.1 mi) recovery run"), LONG(11,"11 km (7 mi) long run"), SPD("In control", ()=>[WU(360), W(60,"mile"), RC(30), W(180,"k5"), RC(90), W(300,"k10"), RC(120), W(420,"rec","Recovery pace"), CD()])],
+  1:[REC(900), SPD("The speed run before", ()=>[WU(), ...interleave([W(60,"k5"), W(120,"k10"), W(300,"half"), W(120,"k10"), W(60,"k5")], ()=>60), CD()]), REC(1500), RECD(3.2,"3.2 km (2 mi) shakeout"), {type:"race", km:21.1, name:"Race day: half marathon"}]};
+const HALF_PHASE = w=> w>=11 ? "Build phase: routines and base fitness" : w>=7 ? "Strength phase: endurance" : w>=3 ? "Specific phase: speed and fitness" : "Taper: stay sharp, get fresh";
+
+function halfOn(){ const h = STATE.settings.half; return !!(h && h.on && h.race); }
+function halfWeeksToGo(ref){ const h = STATE.settings.half; if(!h || !h.race) return null;
+  const race = parseISO(h.race), wk = weekStartMon(ref || STATE.today), raceWk = weekStartMon(race);
+  return Math.round((raceWk - wk)/(7*86400000)) + 1; }
+function halfRunDone(w, i){ const ref = `half-${STATE.settings.half.race}-w${w}-${i}`; return STATE.history.find(h=>h.run && h.run.planRef===ref); }
+function segsDuration(segs){ return segs.reduce((a,s)=>a + segSec(s), 0); }
+function segSec(s){ if(s.t) return s.t; if(s.d){ const p = runPaceOf(s.p) || 600; return Math.round(s.d/1609.344*p); } return 0; }
+function segMph(s){ return s.mph || +rpMph(runPaceOf(s.p)); }
+
+/* ---- screens ---- */
+function renderRunCard(){
+  if(halfOn()){
+    const w = halfWeeksToGo();
+    if(w>12) return `<button class="ergCard" style="border-color:#F9731655" onclick="goto('half')"><div class="txt" style="flex:1"><div class="t1">Half marathon · ${fmtShort(parseISO(STATE.settings.half.race))}</div><div class="t2">Plan starts the week of ${fmtShort(new Date(weekStartMon(parseISO(STATE.settings.half.race)).getTime()-11*7*86400000))}. Use the interval library until then.</div></div>${icn('chevRight')}</button>`;
+    if(w>=1){ const runs = HALF_PLAN[w], done = runs.filter((r,i)=>halfRunDone(w,i)).length, next = runs.findIndex((r,i)=>!halfRunDone(w,i));
+      return `<button class="ergCard" style="border-color:#F9731655" onclick="goto('half')"><div class="txt" style="flex:1"><div class="t1">Half marathon · ${w} week${w===1?"":"s"} to go</div><div class="t2">${done} of 5 runs done this week${next>=0?` · next: ${esc(runs[next].name)}`:" · week complete"}</div></div>${icn('chevRight')}</button>`; }
+  }
+  const pick = runWeekPick(), wk = pick && RUN_LIB.find(x=>x.id===pick);
+  return `<button class="ergCard" style="border-color:#F9731655" onclick="goto('runLib')"><div class="txt" style="flex:1"><div class="t1">Intervals${wk?`: ${esc(wk.name)}`:""}</div><div class="t2">${wk ? `${Math.round(segsDuration(wk.segs())/60)} min on the treadmill · tap to preview or change` : "Pick this week's treadmill workout from your library"}</div></div>${icn('chevRight')}</button>`;
+}
+function runWeekKey(){ return isoDate(weekStartMon(STATE.today)); }
+function runWeekPick(){ return (STATE.settings.runPick||{})[runWeekKey()] || null; }
+function runPickFor(id){ const p = {...(STATE.settings.runPick||{})}; p[runWeekKey()] = id; saveSettings({...STATE.settings, runPick:p}, "Set as this week's intervals"); }
+function runLastDone(id){ const h = STATE.history.find(x=>x.run && x.run.lib===id); return h ? h.date : null; }
+
+function renderRunLib(){
+  const pick = runWeekPick();
+  const sorted = [...RUN_LIB].sort((a,b)=>(runLastDone(a.id)||"").localeCompare(runLastDone(b.id)||""));
+  const sug = sorted[0].id;
+  let b = `<button class="back" onclick="goto('dashboard')">${icn('chevLeft')} Back</button>
+    <div style="font-size:22px;font-weight:800;margin-bottom:4px">Interval library</div>
+    <div style="font-size:12px;color:var(--dim);margin-bottom:12px;line-height:1.5">Preview any workout, then pick one for this week's interval day. Speeds come from your paces${runPaces()?"":" (not set yet: using the 6:00-mile row)"}.</div>
+    <button class="ghostBtn" style="margin-bottom:14px" onclick="goto('paces')">${runPaces()?"Edit my paces":"Set my paces first"}</button>`;
+  b += RUN_LIB.map(w=>{ const last = runLastDone(w.id), min = Math.round(segsDuration(w.segs())/60);
+    return `<button class="rowCard" onclick="STATE.runPrev={lib:'${w.id}'};goto('runPrev')"><div class="txt" style="flex:1"><div class="t1">${esc(w.name)}${w.id===pick?' <span class="sug">this week</span>':w.id===sug&&!pick?' <span class="sug">suggested</span>':''}</div><div class="t2">${w.kind} · ${min} min${last?` · last done ${fmtShort(parseISO(last))}`:" · not done yet"}</div></div>${icn('chevRight')}</button>`; }).join("");
+  return b;
+}
+function runPrevDef(){ const P = STATE.runPrev || {};
+  if(P.lib){ const w = RUN_LIB.find(x=>x.id===P.lib); return {name:w.name, note:w.note, segs:w.segs(), lib:w.id}; }
+  if(P.half){ const r = HALF_PLAN[P.half.w][P.half.i]; return {name:r.name, note:r.note, segs:r.segs ? r.segs() : null, plan:P.half, run:r}; }
+  return null; }
+function segRowsHTML(segs){
+  const rows = []; let i = 0;
+  while(i<segs.length){ const s = segs[i]; let n = 1;
+    while(i+n<segs.length && segs[i+n].t===s.t && segs[i+n].p===s.p && segs[i+n].mph===s.mph && segs[i+n].k===s.k && s.k==="work" && (segs[i+n+1]||{}).k!=="x") n++;
+    rows.push([s,n]); i += n; }
+  return `<div class="panel" style="padding:4px 14px">${segs.map(s=>{ const mph = segMph(s), lbl = s.l || (RUN_PACE_LBL[s.p]+" pace");
+    const dur = s.d ? `${(s.d/1000).toFixed(s.d%1000?1:0)} km` : rpFmt(s.t);
+    return `<div class="ergRow" style="${s.k==='work'?'':'opacity:.72'}"><div class="l"><b style="${s.k==='work'?'color:#FB923C':''}">${esc(lbl)}</b><span>${s.p&&!s.mph?esc(RUN_PACE_LBL[s.p])+' · '+rpFmt(runPaceOf(s.p))+'/mi':''}${s.inc!=null?`incline ${s.inc}%`:''}</span></div><div class="r" style="display:flex;flex-direction:column;align-items:flex-end;gap:2px;min-width:76px"><b>${mph} mph</b><span>${dur}</span></div></div>`; }).join("")}</div>`;
+}
+function renderRunPrev(){
+  const D = runPrevDef(); if(!D) return renderRunLib();
+  const back = D.plan ? "half" : "runLib";
+  let b = `<button class="back" onclick="goto('${back}')">${icn('chevLeft')} Back</button>
+    <div style="font-size:22px;font-weight:800;margin-bottom:4px">${esc(D.name)}</div>`;
+  if(D.segs){
+    const work = D.segs.filter(s=>s.k==="work").length, min = Math.round(segsDuration(D.segs)/60);
+    b += `<div style="font-size:13px;color:var(--dim);margin-bottom:10px">${min} min · ${work} hard effort${work===1?"":"s"} · treadmill speeds shown${D.note?`<br>${esc(D.note)}`:""}</div>
+      <button class="primaryBtn" style="background:var(--orange,#F97316);margin-bottom:8px" onclick="runStart()">Start on the treadmill ${icn('chevRight')}</button>
+      ${D.lib ? `<button class="ghostBtn" style="margin-bottom:14px" onclick="runPickFor('${D.lib}')">${runWeekPick()===D.lib?"✓ This week's intervals":"Use for this week's interval day"}</button>` : ""}
+      ${segRowsHTML(D.segs)}`;
+  } else {
+    const r = D.run, tgt = r.type==="rec" || r.type==="long" ? runPaceOf("rec") : runPaceOf("half");
+    b += `<div style="font-size:13px;color:var(--dim);margin-bottom:12px;line-height:1.5">${r.type==="race"?`Goal pace ${rpFmt(runPaceOf("half"))}/mi (${rpMph(runPaceOf("half"))} mph). Start a little slower than goal for the first 3 km.`:`Run it as a progression: start slower than ${rpFmt(tgt)}/mi, finish a little faster, averaging about ${rpFmt(tgt)}/mi.`}</div>
+      <button class="primaryBtn" style="background:var(--orange,#F97316)" onclick="STATE.runChk={simple:true};goto('runChk')">Log it ${icn('chevRight')}</button>`;
+  }
+  return b;
+}
+
+/* ---- treadmill timer ---- */
+const RUN_LS = "bg_runtimer_v1";
+function runStart(){ const D = runPrevDef(); if(!D || !D.segs) return;
+  STATE.runT = {name:D.name, lib:D.lib||null, plan:D.plan||null, segs:D.segs.map(s=>({...s, sec:segSec(s), mphT:segMph(s)})), i:0, segStart:Date.now(), t0:Date.now(), paused:null};
+  lsSet(RUN_LS, STATE.runT); runWake(true); goto("runGo"); runTick(); }
+function runCur(){ const R = STATE.runT; if(!R) return null; const s = R.segs[R.i]; const now = R.paused || Date.now(); return {R, s, left: Math.max(0, Math.round(s.sec - (now - R.segStart)/1000))}; }
+function runTick(){ clearInterval(STATE._runIv); STATE._runIv = setInterval(()=>{ const c = runCur(); if(!c || STATE.view!=="runGo"){ return; }
+  if(!c.R.paused && c.left<=0) runNext(); else { const el = document.getElementById("rtLeft"); if(el) el.textContent = rpFmt(c.left); const pb = document.getElementById("rtBar"); if(pb) pb.style.width = (100*(1 - c.left/c.s.sec)).toFixed(1)+"%"; } }, 250); }
+function runNext(){ const R = STATE.runT; if(!R) return; if(R.i >= R.segs.length-1){ runFinish(); return; } R.i++; R.segStart = Date.now(); lsSet(RUN_LS, R); try{ navigator.vibrate && navigator.vibrate([120,80,120]); }catch(e){} render(); }
+function runPause(){ const R = STATE.runT; if(!R) return; if(R.paused){ R.segStart += Date.now() - R.paused; R.paused = null; } else R.paused = Date.now(); lsSet(RUN_LS, R); render(); }
+function runFinish(){ const R = STATE.runT; if(!R) return; clearInterval(STATE._runIv); runWake(false); R.endAt = Date.now(); lsSet(RUN_LS, R); STATE.runChk = {fromTimer:true}; goto("runChk"); }
+function runQuit(){ if(!confirmSoft()) return; clearInterval(STATE._runIv); runWake(false); STATE.runT = null; lsSet(RUN_LS, null); goto("dashboard"); }
+function confirmSoft(){ const R = STATE.runT; return !R || R.i < 2 || (STATE._quitArm && Date.now() - STATE._quitArm < 4000) || (STATE._quitArm = Date.now(), showToast("Tap End again to discard this run", true), false); }
+async function runWake(on){ try{ if(on && navigator.wakeLock) STATE._rwl = await navigator.wakeLock.request("screen"); else if(STATE._rwl){ STATE._rwl.release(); STATE._rwl = null; } }catch(e){} }
+function renderRunGo(){
+  const c = runCur(); if(!c) return renderRunLib();
+  const {R, s, left} = c, nx = R.segs[R.i+1], mph = s.mphT, col = s.k==="work" ? "#FB923C" : s.k==="rec" ? "#5EEAD4" : "#9CA3AF";
+  const workN = R.segs.slice(0, R.i+1).filter(x=>x.k==="work").length, workT = R.segs.filter(x=>x.k==="work").length;
+  return `<div class="ergTimer" style="--zc:${col}">
+    <div class="ergTop"><span>${esc(R.name)}</span><span>${s.k==="work"?`Effort ${workN} of ${workT}`:esc(s.l||"")}</span></div>
+    <div style="font-size:clamp(28px,8vw,48px);font-weight:800;color:${col};text-transform:uppercase;letter-spacing:.02em;margin-top:8px">${esc(s.k==="work" ? (s.l||RUN_PACE_LBL[s.p]+" pace") : s.l)}</div>
+    <div style="display:flex;gap:14px;align-items:baseline;flex-wrap:wrap"><div style="font-size:clamp(84px,26vw,170px);font-weight:900;line-height:1;font-variant-numeric:tabular-nums">${mph}</div><div style="font-size:24px;color:var(--dim)">mph${s.inc!=null?` · ${s.inc}% incline`:""}</div></div>
+    ${s.p && !s.mph ? `<div style="font-size:18px;color:var(--dim)">${esc(RUN_PACE_LBL[s.p])} · ${rpFmt(runPaceOf(s.p))}/mi</div>` : ""}
+    <div id="rtLeft" style="font-size:clamp(64px,20vw,130px);font-weight:800;font-variant-numeric:tabular-nums;margin-top:6px">${rpFmt(left)}</div>
+    <div style="height:8px;background:var(--surface2,#22262d);border-radius:4px;overflow:hidden"><div id="rtBar" style="height:100%;width:0;background:${col}"></div></div>
+    <div style="font-size:18px;color:var(--dim);margin-top:14px">${nx ? `Next: <b style="color:var(--text)">${esc(nx.k==="work"?(nx.l||RUN_PACE_LBL[nx.p]+" pace"):nx.l)}</b> · ${nx.mphT} mph${nx.inc!=null?` · ${nx.inc}%`:""} · ${rpFmt(nx.sec)}` : "Last segment"}</div>
+    <div class="ergCtl" style="margin-top:18px"><button onclick="runPause()">${R.paused?"Resume":"Pause"}</button><button class="pri" onclick="runNext()">${nx?"Skip":"Finish"}</button><button onclick="runQuit()">End</button></div>
+    <button class="ghostBtn" style="margin-top:10px" onclick="runFinish()">Finish early and log</button></div>`;
+}
+
+/* ---- after the run: what paces did you hold? ---- */
+function renderRunChk(){
+  const R = STATE.runT, C = STATE.runChk || {}, D = !R ? runPrevDef() : null;
+  const name = R ? R.name : D ? D.name : "Run";
+  const keys = R ? [...new Set(R.segs.filter(s=>s.k==="work" && s.p && !s.mph).map(s=>s.p))].filter(k=>k!=="best") : [];
+  const v = STATE.runChkV = STATE.runChkV || {};
+  let b = `<div style="font-size:22px;font-weight:800;margin-bottom:4px">${esc(name)}: how did it go?</div>`;
+  if(R){
+    const sec = Math.round(((R.endAt||Date.now()) - R.t0)/1000);
+    b += `<div style="font-size:13px;color:var(--dim);margin-bottom:12px">${rpFmt(sec)} on the clock. Enter the treadmill speed you actually held for each pace (mph, or a pace like 6:40). Leave the target if you hit it.</div>`;
+    b += keys.map(k=>{ const t = runPaceOf(k);
+      return `<label class="formLbl" for="rc_${k}">${esc(RUN_PACE_LBL[k])} pace · target ${rpMph(t)} mph (${rpFmt(t)}/mi)</label><input class="inp" id="rc_${k}" inputmode="decimal" value="${esc(v[k]!=null?v[k]:rpMph(t))}" oninput="STATE.runChkV['${k}']=this.value">`; }).join("");
+    if(!keys.length) b += `<div class="finding">This workout runs on fixed speeds, so there are no paces to check. Log how it felt.</div>`;
+  } else {
+    b += `<div style="font-size:13px;color:var(--dim);margin-bottom:12px">From your watch or phone.</div>
+      <label class="formLbl" for="rc_min">Time (minutes)</label><input class="inp" id="rc_min" inputmode="decimal" value="${esc(v.min||"")}" oninput="STATE.runChkV.min=this.value">
+      <label class="formLbl" for="rc_mi">Distance (miles)</label><input class="inp" id="rc_mi" inputmode="decimal" value="${esc(v.mi||"")}" oninput="STATE.runChkV.mi=this.value">
+      <label class="formLbl" for="rc_date">Date</label><input class="inp" id="rc_date" type="date" value="${esc(v.date||isoDate(STATE.today))}" oninput="STATE.runChkV.date=this.value">`;
+  }
+  b += `<label class="formLbl" for="rc_hr">Average heart rate (optional)</label><input class="inp" id="rc_hr" inputmode="numeric" value="${esc(v.hr||"")}" oninput="STATE.runChkV.hr=this.value">
+    <label class="formLbl">How hard did it feel? (1–10)</label><div class="kindToggle">${[4,5,6,7,8,9,10].map(n=>`<button class="tierBtn ${String(v.rpe)===String(n)?'on Short':''}" onclick="STATE.runChkV.rpe=${n};render()">${n}</button>`).join("")}</div>
+    <button class="primaryBtn" style="background:var(--orange,#F97316);margin-top:14px" onclick="runSave()">Save run ${icn('chevRight')}</button>
+    <button class="ghostBtn" style="margin-top:8px" onclick="STATE.runT=null;lsSet(RUN_LS,null);STATE.runChkV=null;goto('dashboard')">Discard</button>`;
+  return b;
+}
+function parseSpeedIn(x){ x = String(x||"").trim(); if(!x) return null; if(x.includes(":")) return rpSec(x); const m = parseFloat(x); return m>2 && m<20 ? 3600/m : null; }
+function runVerdict(target, actual){ if(!target || !actual) return null; const d = (target - actual)/target*100; return d > 2 ? "ahead" : d < -2 ? "behind" : "on"; }
+async function runSave(){
+  const R = STATE.runT, v = STATE.runChkV || {}, D = R ? null : runPrevDef();
+  const date = R ? isoDate(new Date()) : (v.date || isoDate(STATE.today)), d = parseISO(date);
+  const plan = R ? R.plan : D && D.plan, planRef = plan ? `half-${STATE.settings.half.race}-w${plan.w}-${plan.i}` : null;
+  const kind = R ? "speed" : D.run.type;
+  const rec = {id:newId("Run"), v:2, date, dayOfWeek:DAY_NAMES[d.getDay()], tier:"N/A", completedAt:new Date().toISOString(), notes:null, setsCredited:{},
+    sleepBucket: STATE.sleepChoice ? STATE.sleepChoice.label : null};
+  rec.run = {name: R ? R.name : D.name, lib: R ? R.lib : null, planRef, kind, rpe: v.rpe||null, avgHR: Number(v.hr)||null};
+  if(R){
+    const sec = Math.round(((R.endAt||Date.now()) - R.t0)/1000);
+    rec.sessionType = "Interval"; rec.place = "treadmill"; rec.durationMin = Math.round(sec/60);
+    const keys = [...new Set(R.segs.filter(s=>s.k==="work" && s.p && !s.mph).map(s=>s.p))].filter(k=>k!=="best");
+    rec.run.paces = {}; keys.forEach(k=>{ const t = runPaceOf(k), a = parseSpeedIn(v[k]!=null ? v[k] : rpMph(t)) || t; rec.run.paces[k] = {t, a, v: runVerdict(t, a)}; });
+    rec.run.workSec = R.segs.filter(s=>s.k==="work").reduce((a,s)=>a+s.sec,0);
+    rec.intervalLog = {totalDuration: rpFmt(sec), rounds: String(R.segs.filter(s=>s.k==="work").length), intervalMin: "", recoveryModality:"jog", warmupMin:"", cooldownMin:""};
+  } else {
+    const min = parseFloat(v.min), mi = parseFloat(v.mi);
+    if(!(min>0) && !(mi>0)){ showToast("Add the time or the distance", true); return; }
+    rec.sessionType = kind==="rec" ? "Z2" : "LongRun"; rec.durationMin = min>0 ? Math.round(min) : null;
+    rec.runLog = {mode:"run", minutes: min>0 ? String(min) : "", avgHR: v.hr||"", distance: mi>0 ? String(mi) : "", z4Finish:false, calves:false};
+    if(min>0 && mi>0){ const p = min*60/mi, t = kind==="race" ? runPaceOf("half") : runPaceOf("rec");
+      rec.run.paces = {[kind==="race"?"half":"rec"]: {t, a:p, v: kind==="race" ? runVerdict(t,p) : (p < t*0.96 ? "fast" : "on")}}; }
+  }
+  STATE.history = normalizeHistory([rec, ...STATE.history]); lsSet(LS_HIST, STATE.history);
+  STATE.runT = null; lsSet(RUN_LS, null); STATE.runChkV = null;
+  const where = await persistRecord(rec); showToast(where==="cloud" ? "Run saved" : "Run saved on this device");
+  showSummary(rec);
+}
+function runSummary(r){
+  const P = r.run.paces || {}, ks = Object.keys(P), lines = [];
+  const vtxt = {on:"on target", ahead:"faster than target", behind:"slower than target", fast:"faster than recovery pace"};
+  ks.forEach(k=>{ const x = P[k]; lines.push({st: x.v==="behind"||x.v==="fast" ? "down" : x.v==="ahead" ? "up" : "same",
+    txt:`${RUN_PACE_LBL[k]}: ${rpFmt(x.a)}/mi (${rpMph(x.a)} mph) vs ${rpFmt(x.t)} target · ${vtxt[x.v]||""}`}); });
+  const on = ks.filter(k=>["on","ahead"].includes(P[k].v)).length;
+  let headline = ks.length ? (on===ks.length ? "On track: every pace at or better than target." : `${on} of ${ks.length} paces on target.`) : "Logged.";
+  if(r.run.kind==="rec" && P.rec && P.rec.v==="fast") headline = "Too quick for a recovery run: easier next time.";
+  const recent = STATE.history.filter(h=>h.run && h.run.paces && h.run.kind==="speed").slice(0,4);
+  const allAhead = recent.length>=3 && recent.every(h=>Object.values(h.run.paces).every(x=>x.v==="ahead"));
+  const allBehind = recent.length>=3 && recent.every(h=>Object.values(h.run.paces).some(x=>x.v==="behind"));
+  const trend = allAhead ? "Last 3 speed runs were all faster than target: time to move your paces up a row." : allBehind ? "Last 3 speed runs had paces behind target: consider moving your paces down a row." : (halfOn() ? `Plan: ${halfWeeksToGo()} week${halfWeeksToGo()===1?"":"s"} to go.` : "");
+  return {kind:"run", headline, lines, trend: trend ? [trend] : [], weekLine:""};
+}
+{ const _bs = buildSummary; buildSummary = function(rec){ return rec && rec.run ? runSummary(rec) : _bs(rec); }; }
+
+/* ---- paces screen ---- */
+function renderPaces(){
+  const P = STATE.paceDraft = STATE.paceDraft || {...(runPaces() || runTier(2))};
+  let b = `<button class="back" onclick="STATE.paceDraft=null;goto('${halfOn()?'half':'runLib'}')">${icn('chevLeft')} Back</button>
+    <div style="font-size:22px;font-weight:800;margin-bottom:4px">My paces</div>
+    <div style="font-size:12px;color:var(--dim);margin-bottom:12px;line-height:1.5">Pick the row that matches a recent mile or 5K, then adjust any pace. Every workout's treadmill speed comes from these.</div>
+    <label class="formLbl" for="pcRow">Start from a row (best mile · 5K time)</label>
+    <select class="inp" id="pcRow" onchange="STATE.paceDraft=runTier(+this.value);render()">${RUN_TIERS.map((r,i)=>{ const k5 = Math.round(rpSec(r[1])*5); return `<option value="${i}" ${P.tier===r[0]?'selected':''}>${r[0]} mile · ${rpFmt(k5)} 5K</option>`; }).join("")}</select>`;
+  b += RUN_PACE_KEYS.map(([k,l,d])=>`<label class="formLbl" for="pc_${k}">${l} <span style="color:var(--faint)">· ${d}</span></label>
+    <div style="display:flex;gap:10px;align-items:center"><input class="inp" style="flex:1" id="pc_${k}" value="${rpFmt(P[k])}" oninput="const s=rpSec(this.value); if(s){STATE.paceDraft['${k}']=s; STATE.paceDraft.tier=null; document.getElementById('mph_${k}').textContent=rpMph(s)+' mph';}"><span id="mph_${k}" style="min-width:70px;color:var(--dim)">${rpMph(P[k])} mph</span></div>`).join("");
+  b += `<button class="primaryBtn" style="margin-top:14px" onclick="saveSettings({...STATE.settings, runPaces:STATE.paceDraft}, 'Paces saved');STATE.paceDraft=null;goto('${halfOn()?'half':'runLib'}')">Save paces</button>`;
+  return b;
+}
+
+/* ---- half marathon home ---- */
+function renderHalf(){
+  const h = STATE.settings.half || {};
+  let b = `<button class="back" onclick="goto('dashboard')">${icn('chevLeft')} Back</button><div style="font-size:22px;font-weight:800;margin-bottom:4px">Half marathon plan</div>`;
+  if(!halfOn()) return b + `<div class="finding">Switch the plan on in Settings → Running, with your race date.</div>`;
+  const w = halfWeeksToGo();
+  if(w<1) return b + `<div class="finding">Race day has passed. Turn the plan off in Settings, or set a new race date.</div>`;
+  b += `<div style="font-size:13px;color:var(--dim);margin-bottom:10px">Race ${fmtShort(parseISO(h.race))} · paces from the ${runPaces()&&runPaces().tier?runPaces().tier+"-mile row":"custom set"} · <button class="linkBtn" onclick="goto('paces')">edit paces</button></div>`;
+  const wk = Math.min(w,12);
+  if(w>12) b += `<div class="finding">The 12-week plan starts the week of ${fmtShort(new Date(weekStartMon(parseISO(h.race)).getTime()-11*7*86400000))}. Here's week 1 so you can see what's coming.</div>`;
+  /* on-track: completion of past plan weeks + pace hits */
+  const since = weekStartMon(parseISO(h.since || isoDate(STATE.today))), raceWk = weekStartMon(parseISO(h.race));
+  const past = []; for(let x=Math.min(12,w+3); x>w && x<=12; x--){ if(raceWk - (x-1)*7*86400000 >= since) past.push(x); }
+  const doneP = past.reduce((a,x)=>a + HALF_PLAN[x].filter((r,i)=>halfRunDone(x,i)).length, 0), totP = past.length*5;
+  const spd = STATE.history.filter(r=>r.run && r.run.planRef && r.run.kind==="speed" && r.run.paces).slice(0,3);
+  const hits = spd.reduce((a,r)=>a+Object.values(r.run.paces).filter(p=>p.v!=="behind").length,0), tot = spd.reduce((a,r)=>a+Object.keys(r.run.paces).length,0);
+  if(w<=12 && (totP || tot)) b += `<div class="panel"><div class="sumHead" style="margin:0">${(totP? doneP/totP>=0.8 : true) && (tot? hits/tot>=0.75 : true) ? "On track." : "Slightly behind."} ${totP?`${doneP} of ${totP} runs done in the last ${past.length} week${past.length===1?"":"s"}.`:""} ${tot?`${hits} of ${tot} paces on target in recent speed runs.`:""}</div></div>`;
+  b += `<div class="sectionLabel">${wk} week${wk===1?"":"s"} to go · ${HALF_PHASE(wk)}</div>`;
+  b += HALF_PLAN[wk].map((r,i)=>{ const done = w<=12 && halfRunDone(wk,i), dur = r.segs ? Math.round(segsDuration(r.segs())/60)+" min" : r.km ? `${r.km} km` : Math.round(r.t/60)+" min";
+    const tag = {rec:"Recovery run", speed:"Speed run", long:"Long run", race:"Race"}[r.type];
+    return `<button class="rowCard" ${done?'style="opacity:.6"':''} onclick="STATE.runPrev={half:{w:${wk},i:${i}}};STATE.runChkV=null;goto('runPrev')"><div class="txt" style="flex:1"><div class="t1">${done?"✓ ":""}${esc(r.name)}</div><div class="t2">${tag} · ${dur}</div></div>${icn('chevRight')}</button>`; }).join("");
+  b += `<div class="panelNote" style="margin-top:8px">Five runs, two rest days. Don't put speed runs on back-to-back days. While the plan is on, recovery runs count as your Zone 2 work, so rows are optional.</div>`;
+  return b;
+}
+function renderRunSettings(){
+  const h = STATE.settings.half || {};
+  return `<div class="sectionLabel">Running</div>
+    <button class="rowCard" onclick="goto('paces')"><div class="txt" style="flex:1"><div class="t1">My paces</div><div class="t2">${runPaces() ? `Mile ${rpFmt(runPaces().mile)} · 5K ${rpFmt(runPaces().k5)}/mi · recovery ${rpFmt(runPaces().rec)}/mi` : "Not set: workouts use the 6:00-mile row"}</div></div>${icn('chevRight')}</button>
+    <label class="chk"><input type="checkbox" ${h.on?'checked':''} onchange="saveSettings({...STATE.settings, half:{...(STATE.settings.half||{}), on:this.checked, since:(STATE.settings.half||{}).since||isoDate(new Date())}}, this.checked?'Half marathon plan on':'Half marathon plan off')"><span><b>Half marathon plan.</b> 12 weeks counted back from your race: 5 runs a week with speed, recovery and long runs.</span></label>
+    ${h.on ? `<label class="formLbl" for="halfRace">Race date</label><input class="inp" id="halfRace" type="date" value="${esc(h.race||'')}" onchange="saveSettings({...STATE.settings, half:{...(STATE.settings.half||{}), race:this.value, since:isoDate(new Date())}}, 'Race date saved')">` : ""}`;
+}
+/* history line for runs */
+function runHistExtra(h){ const R = h.run, P = R.paces || {};
+  return `<div class="meta">${esc(R.name)}${Object.keys(P).length ? "<br>" + Object.keys(P).map(k=>`${esc(RUN_PACE_LBL[k])} ${rpFmt(P[k].a)}/mi (target ${rpFmt(P[k].t)})`).join(" · ") : ""}${h.runLog&&h.runLog.distance?` · ${esc(h.runLog.distance)} mi`:""}${R.avgHR?` · avg HR ${R.avgHR}`:""}${R.rpe?` · effort ${R.rpe}/10`:""}</div>`; }
+/* resume a timer after a reload */
+(function(){ const s = lsGet(RUN_LS, null); if(s && s.segs && !s.endAt && Date.now() - s.segStart < 3*3600*1000){ STATE.runT = s; } else if(s && s.endAt){ STATE.runT = s; STATE.runChk = {fromTimer:true}; } })();
+
+/* ============================================================
+   Saturday list: edit any workout (and its date), bodyweight exercises, skipped sets,
+   monthly backup reminder, rowing totals.
+   ============================================================ */
+const BW_IDS = new Set(["ha-pull","m2-chin","hb-pull","pt-dip","pt-sphinx","pc-pushup","e-pushup","hl-superman","hb-nordic","hl-nordic","hu-superman"]);
+function isBW(ex){ return !!ex && (BW_IDS.has(ex.id) || /pull-up|push-up|dip|superman|nordic/i.test(ex.name||"")); }
+
+/* ---- skipped sets: v.sk = {1:true, 2:true, 3:true…} ---- */
+function setSkip(key, n){ const v = (STATE.logValues[key] = STATE.logValues[key] || {}); v.sk = v.sk || {};
+  v.sk[n] = !v.sk[n];
+  if(v.sk[n]){ if(n===1){ v.r1 = ""; } else if(n===2){ v.r2 = ""; } else if(v.more && v.more[n-3]){ v.more[n-3].r = ""; } }
+  touchDraft(); render(); }
+function skipBtn(key, n, v){ const on = v.sk && v.sk[n];
+  return ` <button class="setSk ${on?'on':''}" aria-label="${on?'Undo skip':'Skip'} set ${n}" onclick="setSkip('${key}',${n})">${on?'skipped · undo':'skip'}</button>`; }
+function skippedCount(v){ return v && v.sk ? Object.values(v.sk).filter(Boolean).length : 0; }
+
+/* ---- edit any logged workout ---- */
+function editRec(id){ const r = STATE.history.find(h=>h.id===id); if(!r) return; STATE.editRec = JSON.parse(JSON.stringify(r)); goto("editRec"); }
+function edSet(path, val){ let o = STATE.editRec; const p = path.split("."); while(p.length>1){ const k = p.shift(); o = o[k]; } o[p[0]] = val; }
+function renderEditRec(){
+  const r = STATE.editRec; if(!r) return renderHistory();
+  const meta = SESSION_META[r.sessionType] || {label:r.sessionType};
+  const inp = (lbl, path, val, mode)=>`<label class="formLbl">${lbl}</label><input class="inp" ${mode==='date'?'type="date"':`inputmode="${mode||'decimal'}"`} value="${esc(val==null?'':val)}" oninput="edSet('${path}', this.value)">`;
+  let b = `<button class="back" onclick="STATE.editRec=null;goto('history')">${icn('chevLeft')} Back</button>
+    <div style="font-size:22px;font-weight:800;margin-bottom:4px">Edit ${esc(r.run ? r.run.name : r.parts ? partsLabel(r.parts) : meta.label)}</div>
+    <div style="font-size:12px;color:var(--dim);margin-bottom:12px">Changes update the summary, week view and trends, and sync to your other device.</div>
+    ${inp("Date", "date", r.date, "date")}`;
+  if(r.exercises && r.exercises.length){
+    b += `<div class="sectionLabel">Sets</div>` + r.exercises.map((ex,i)=>{
+      const bw = isBW(ex), wl = bw ? "+ lb (blank = bodyweight)" : "lb";
+      let rows = `<div class="setGrid"><div></div><div class="sgH">${bw?'+ lb':'Weight'}</div><div class="sgH">Reps</div>
+        <div class="sgL">Set 1</div><div class="inField"><input aria-label="Set 1 weight" inputmode="decimal" placeholder="${bw?'BW':wl}" value="${esc(ex.weight||'')}" oninput="edSet('exercises.${i}.weight',this.value)"></div><div class="inField"><input aria-label="Set 1 reps" inputmode="numeric" value="${esc(ex.reps1||'')}" oninput="edSet('exercises.${i}.reps1',this.value)"></div>
+        <div class="sgL">Set 2</div><div class="inField"><input aria-label="Set 2 weight" inputmode="decimal" placeholder="${bw?'BW':'same'}" value="${esc(ex.weight2||'')}" oninput="edSet('exercises.${i}.weight2',this.value)"></div><div class="inField"><input aria-label="Set 2 reps" inputmode="numeric" value="${esc(ex.reps2||'')}" oninput="edSet('exercises.${i}.reps2',this.value)"></div>`;
+      (ex.more||[]).forEach((m,j)=>{ rows += `<div class="sgL">Set ${j+3}</div><div class="inField"><input aria-label="Set ${j+3} weight" inputmode="decimal" placeholder="${bw?'BW':'same'}" value="${esc(m.weight||'')}" oninput="edSet('exercises.${i}.more.${j}.weight',this.value)"></div><div class="inField"><input aria-label="Set ${j+3} reps" inputmode="numeric" value="${esc(m.reps||'')}" oninput="edSet('exercises.${i}.more.${j}.reps',this.value)"></div>`; });
+      return `<div class="exCard"><div class="head"><div class="name">${esc(exName(ex))}</div></div>${rows}</div></div>`; }).join("");
+  }
+  if(r.erg){ const E = r.erg;
+    b += `<div class="sectionLabel">Row</div>${inp("Distance (m)", "erg.dist", E.dist, "numeric")}${inp("Time (seconds)", "erg.timeSec", E.timeSec, "numeric")}${inp("Average split (seconds per 500 m)", "erg.avgSplit", E.avgSplit)}${inp("Strokes per minute", "erg.spm", E.spm, "numeric")}${inp("Average HR", "erg.avgHR", E.avgHR, "numeric")}${inp("Max HR", "erg.maxHR", E.maxHR, "numeric")}`; }
+  if(r.runLog){ b += `<div class="sectionLabel">Run</div>${inp("Minutes", "runLog.minutes", r.runLog.minutes)}${inp("Distance (miles)", "runLog.distance", r.runLog.distance)}${inp("Average HR", "runLog.avgHR", r.runLog.avgHR, "numeric")}`; }
+  if(!r.exercises && !r.erg && !r.runLog) b += inp("Minutes", "durationMin", r.durationMin);
+  b += `<label class="formLbl">Notes</label><textarea class="inp" rows="3" oninput="edSet('notes', this.value)">${esc(r.notes||'')}</textarea>
+    <button class="primaryBtn" style="margin-top:14px" onclick="saveEditRec()">Save changes</button>`;
+  return b;
+}
+async function saveEditRec(){
+  const r = STATE.editRec; if(!r) return;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(r.date||"")){ showToast("Pick a valid date", true); return; }
+  const d = parseISO(r.date); r.dayOfWeek = DAY_NAMES[d.getDay()]; r.editedAt = new Date().toISOString();
+  if(r.erg){ ["dist","timeSec","avgSplit","spm","avgHR","maxHR"].forEach(k=>{ const n = Number(r.erg[k]); r.erg[k] = r.erg[k]===""||r.erg[k]==null ? null : (isFinite(n) ? n : null); });
+    if(r.erg.timeSec) r.durationMin = Math.round(r.erg.timeSec/60); }
+  if(r.runLog && parseFloat(r.runLog.minutes)>0) r.durationMin = Math.round(parseFloat(r.runLog.minutes));
+  if(r.exercises) r.exercises.forEach(ex=>{ if(!ex.weight2) ex.weight2 = ex.weight; });
+  delete r.summary;
+  try{ const s = buildSummary(r); r.summary = {headline:s.headline, lines:s.lines, trend:s.trend, weekLine:s.weekLine}; }catch(e){}
+  STATE.history = normalizeHistory([r, ...STATE.history.filter(h=>h.id!==r.id)]); lsSet(LS_HIST, STATE.history);
+  STATE.editRec = null;
+  const where = await persistRecord(r); showToast(where==="cloud" ? "Changes saved" : "Changes saved on this device");
+  goto("history");
+}
+function editBtn(h){ return `<button class="miniLink" style="margin:0 0 8px" onclick="event.stopPropagation();editRec('${h.id}')">✎ Edit workout or date</button>`; }
+
+/* ---- monthly backup reminder ---- */
+function renderBackupCard(){
+  const last = STATE.settings.lastBackup, days = last ? Math.floor((Date.now() - new Date(last))/86400000) : 999;
+  if(STATE.history.length < 3 || days < 28) return "";
+  return `<button class="ergCard" style="border-color:#4ADE8055" onclick="exportJSON();saveSettings({...STATE.settings, lastBackup:new Date().toISOString()}, 'Backup saved. Keep it in iCloud Drive.')"><div class="txt" style="flex:1"><div class="t1">Monthly backup</div><div class="t2">${last ? `Last one ${days} days ago.` : "No backup yet."} Tap to save a full copy, then keep it in iCloud Drive.</div></div>${icn('download')}</button>`;
+}
+
+/* ---- rowing totals ---- */
+function ergTotalsHTML(){
+  const rows = STATE.history.filter(h=>h.erg && h.erg.dist); if(!rows.length) return "";
+  const mStart = isoDate(new Date(STATE.today.getFullYear(), STATE.today.getMonth(), 1)), yStart = `${STATE.today.getFullYear()}-01-01`;
+  const sum = f=>rows.filter(f).reduce((a,h)=>a+(+h.erg.dist||0),0), fmt = m=>m>=10000 ? (m/1000).toFixed(1)+" km" : Math.round(m).toLocaleString()+" m";
+  return `<div class="statGrid" style="margin-bottom:12px"><div><b>${fmt(sum(h=>h.date>=mStart))}</b><span>rowed this month</span></div><div><b>${fmt(sum(h=>h.date>=yStart))}</b><span>this year</span></div><div><b>${fmt(sum(()=>true))}</b><span>all time</span></div></div>`;
+}
+
+/* Obsidian popups off by default (one-time switch for existing installs) */
+function obsMigrate(){ if(STATE.settings.obsOffV) return; saveSettings({...STATE.settings, obsOffV:1, mdOffer:false, obsAuto:false}); }
+
+/* ============================================================
    INIT
    ============================================================ */
 render();
@@ -4431,6 +4822,7 @@ initCloud();
 pwaInit();
 fbInit();
 ownerMigrate();
+setTimeout(obsMigrate, 2500);
 </script>
 
 </body>
