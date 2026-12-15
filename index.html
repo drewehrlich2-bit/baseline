@@ -467,6 +467,7 @@ const SESSION_META = {
   Micro:{label:"Micro session", sub:"Home · 10 min · push, pull, legs, laterals", color:"#8B5CF6", icon:"home"},
   Flex:{label:"Flex Day", sub:"Absorbs anything missed", color:"#D4A017", icon:"activity"},
   Erg:{label:"Row", sub:"WaterRower · intervals or steady", color:"#14B8A6", icon:"wave"},
+  Run:{label:"Run", sub:"Your usual · about 4 mi · optional finisher", color:"#0EA5E9", icon:"wind"},
   LongRun:{label:"Long run", sub:"Easy, progression pace", color:"#F97316", icon:"wind"},
   Rest:{label:"Rest", sub:"Recovery", color:"#8B8F98", icon:"bed"},
   Done:{label:"Done for today", sub:"Already logged", color:"#4ADE80", icon:"check"},
@@ -497,7 +498,7 @@ const FLOOR_MAJOR = 4, TARGET_MAJOR = 6, FLOOR_ACC = 2, SPEC_WEEKLY = 12, SPEC_B
 
 const RIR = "3–4 sets @ 1–2 RIR";
 const WARMUPS = {
-  Full:"10 min elliptical: HR up to about 130–141 by minute 3, then hold it there. Then glute bridges 1×15 and band pull-aparts 1×15. Then 1 warm-up set on the first exercise of each movement pattern. No running before lifting: the knee rule is zero-impact.",
+  Full:"10 min elliptical: HR up to about 130–141 by minute 3, then hold it there. Then glute bridges 1×15 and band pull-aparts 1×15. Then 1 warm-up set on the first exercise of each movement pattern. ",
   Short:"5 min elliptical at HR under 142, then glute bridges 1×15 and band pull-aparts 1×15, then 1 warm-up set per movement pattern.",
   Emergency:"Leg swings 2×10 and glute bridges 2×15, then go.",
 };
@@ -512,7 +513,7 @@ const WORKOUTS = {
       subs:[{name:"Cable Lateral Raise",note:"Constant tension."},{name:"Lu Raise",note:"Full 180° range."}]},
     {id:"a-pulldown", name:"Lat Pulldown", pattern:"pull", short:true, tag:"Back · biceps", warmups:"70×10", target:`160–170 lb · 8–12 (Hyp) / 4–6 (Str) · ${RIR}`, note:"Full stretch at the top, shoulder blades down and back.", credits:{back:1, biceps:.5, rear:.5},
       subs:[{name:"Assisted Pull-up",note:"Same pattern, bodyweight."},{name:"Single-Arm Lat Pulldown",note:"Fixes side-to-side imbalance."}]},
-    {id:"a-legpress", name:"Leg Press", pattern:"squat", short:true, tag:"Quads", warmups:"135×10", target:`295 lb · 10–12 (Hyp) / 4–6 (Str) · ${RIR}`, note:"Controlled depth for the knee. No drop sets.", credits:{quads:1, hams:.5},
+    {id:"a-legpress", name:"Leg Press", pattern:"squat", short:true, tag:"Quads", warmups:"135×10", target:`295 lb · 10–12 (Hyp) / 4–6 (Str) · ${RIR}`, note:"No drop sets.", credits:{quads:1, hams:.5},
       subs:[{name:"Hack Squat",note:"More knee-dominant."},{name:"Goblet Squat",note:"If machines are taken."}]},
     {id:"a-legcurl", name:"Seated Leg Curl", pattern:"curl", short:true, tag:"Hamstrings · knee flexion", warmups:"—", target:`65 lb · 8–12 · ${RIR}`, note:"Pause briefly in the stretch.", credits:{hams:1},
       subs:[{name:"Lying Leg Curl",note:"Different angle, same muscle."}]},
@@ -524,13 +525,13 @@ const WORKOUTS = {
   ],
   B:[
     {id:"b-rdl", name:"Smith RDL", pattern:"hinge", short:true, tag:"Hamstrings · glutes", warmups:"95×10 → 155×6", target:`215 lb · 8–10 (Hyp) / 4–6 (Str) · ${RIR}`, note:"Hinge at the hips, flat back. Exhale as you stand up; don't brace and hold.", credits:{hams:1},
-      subs:[{name:"Barbell RDL",note:"Free-weight, same pattern."},{name:"Cable Pull-Through",note:"Knee-friendly hinge."}]},
+      subs:[{name:"Barbell RDL",note:"Free-weight, same pattern."},{name:"Cable Pull-Through",note:""}]},
     {id:"b-dbpress", name:"Flat DB Press", pattern:"press", short:true, tag:"Chest · front delts", warmups:"45×10", target:`75 lb · 8–12 (Hyp) / 4–6 (Str) · ${RIR}`, note:"Lower over 2–3 s.", credits:{chest:1, front:.5, triceps:.5},
       subs:[{name:"Machine Chest Press",note:"Guided path."},{name:"Smith Flat Bench",note:"Easier to load heavy."}]},
     {id:"b-incrow", name:"Incline DB Row", pattern:"pull", short:true, tag:"Back · biceps", warmups:"45×10", target:`70–75 lb · 8–10 (Hyp) / 4–6 (Str) · ${RIR}`, note:"Chest stays on the bench.", credits:{back:1, biceps:.5, rear:.5},
       subs:[{name:"Chest-Supported Machine Row",note:"No lower-back demand."},{name:"Seal Row",note:"Strict, no momentum."}]},
-    {id:"b-bss", name:"Bulgarian Split Squat", pattern:"squat", short:true, tag:"Quads · glutes", warmups:"20 lb DBs ×8 each", target:`50 lb DBs · 6–10 each leg · ${RIR}`, note:"Knee check on set 1; stop on sharp pain.", credits:{quads:1, hams:.5},
-      subs:[{name:"Step-Up",note:"Knee-friendlier single-leg option."},{name:"Walking Lunge",note:"Less stability demand."}]},
+    {id:"b-bss", name:"Bulgarian Split Squat", pattern:"squat", short:true, tag:"Quads · glutes", warmups:"20 lb DBs ×8 each", target:`50 lb DBs · 6–10 each leg · ${RIR}`, note:"", credits:{quads:1, hams:.5},
+      subs:[{name:"Step-Up",note:""},{name:"Walking Lunge",note:"Less stability demand."}]},
     {id:"b-cablelat", name:"Cable Lateral Raise", pattern:"raise", short:true, tag:"Side delts", warmups:"—", target:`Moderate · 12–15 · ${RIR}`, note:"Cable behind the body for more stretch.", credits:{side:1},
       subs:[{name:"DB Lateral Raise",note:"If the cable is taken."}]},
     {id:"b-facepull", name:"Face Pull", pattern:"raise", short:false, tag:"Rear delts · rotator cuff", warmups:"—", target:`Cable at face height · 12–15 · ${RIR}`, note:"Elbows high, rotate the hands back at the end.", credits:{rear:1},
@@ -543,8 +544,8 @@ const WORKOUTS = {
       subs:[{name:"Smith Overhead Press",note:"Fixed bar path."},{name:"Landmine Press",note:"Shoulder-friendly angle."}]},
     {id:"c-row", name:"Close-Grip Cable Row", pattern:"pull", short:true, tag:"Back · biceps", warmups:"Light ×10", target:`Heavy · 8–12 (Hyp) / 4–6 (Str) · ${RIR}`, note:"Let the shoulders reach forward, then pull to the stomach.", credits:{back:1, biceps:.5, rear:.5},
       subs:[{name:"Seated Machine Row",note:"Guided path."},{name:"T-Bar Row",note:"More loading."}]},
-    {id:"c-legext", name:"Leg Extension", pattern:"squat", short:true, tag:"Quads", warmups:"Light ×12", target:`Moderate · 10–15 · ${RIR}`, note:"Smooth tempo; stop short of any knee pain.", credits:{quads:1},
-      subs:[{name:"Leg Press",note:"If the knee doesn't like extensions."}]},
+    {id:"c-legext", name:"Leg Extension", pattern:"squat", short:true, tag:"Quads", warmups:"Light ×12", target:`Moderate · 10–15 · ${RIR}`, note:"Smooth tempo;", credits:{quads:1},
+      subs:[{name:"Leg Press",note:""}]},
     {id:"c-legcurl", name:"Lying Leg Curl", pattern:"curl", short:false, tag:"Hamstrings · knee flexion", warmups:"—", target:`Moderate · 8–12 · ${RIR}`, note:"Second knee-flexion hamstring session of the week. Hips stay down on the pad.", credits:{hams:1},
       subs:[{name:"Seated Leg Curl",note:"If the lying machine is taken."}]},
     {id:"c-hipthrust", name:"Smith Hip Thrust", pattern:"hinge", short:true, tag:"Glutes · hamstrings", warmups:"95×10", target:`215 lb · 8–12 (Hyp) / 4–6 (Str) · ${RIR}`, note:"1-second squeeze at the top. No partials.", credits:{hams:1},
@@ -591,13 +592,13 @@ const MICRO_ROTATION_START = "2026-10-12";
 const EMERGENCY = [
   {id:"e-pushup", name:"Deficit Push-up on yoga blocks", pattern:"press", short:true, tag:"Chest · front delts", warmups:"—", target:"Bodyweight · 3-s lower · stop 1–2 reps short", note:"Round 1 and round 2. The slow lowering keeps the set in a real rep range.", credits:{chest:1, front:.5, triceps:.5}, subs:[]},
   {id:"e-row", name:"1-arm DB Row", pattern:"pull", short:true, tag:"Back · biceps", warmups:"—", target:"Bowflex at 52.5 · 8–12 each arm · 1–2 RIR", note:"Elbow to the ceiling, full stretch at the bottom.", credits:{back:1, biceps:.5, rear:.5}, subs:[]},
-  {id:"e-lunge", name:"DB Reverse Lunge", pattern:"squat", short:true, tag:"Quads · glutes", warmups:"—", target:"Fixed 30s · 8–12 each leg · 1–2 RIR", note:"Step back, drop the back knee toward the floor, drive up through the front heel. Stop on sharp knee pain.", credits:{quads:1, hams:.5}, subs:[{name:"Single-Leg DB RDL",note:"Same 30s. Swap it in when the knee is cranky."}]},
+  {id:"e-lunge", name:"DB Reverse Lunge", pattern:"squat", short:true, tag:"Quads · glutes", warmups:"—", target:"Fixed 30s · 8–12 each leg · 1–2 RIR", note:"Step back, drop the back knee toward the floor, drive up through the front heel.", credits:{quads:1, hams:.5}, subs:[{name:"Single-Leg DB RDL",note:"Same 30s."}]},
   {id:"e-lat", name:"DB Lateral Raise", pattern:"raise", short:true, tag:"Side delts", warmups:"—", target:"Fixed 20s · 12–15 · 1–2 RIR", note:"Then 60 s rest and start round 2.", credits:{side:1}, subs:[]},
 ];
 const MICRO2 = [
   {id:"m2-floorpress", name:"DB Floor Press", pattern:"press", short:true, tag:"Chest · triceps", warmups:"—", target:"Bowflex pair at 52.5 · 8–15 · 1–2 RIR", note:"Lie on the floor, upper arms touch down, pause, press. Then put one Bowflex aside for the squat.", credits:{chest:1, front:.5, triceps:.5}, subs:[{name:"Deficit Push-up on yoga blocks",note:"If you'd rather not get on the floor with the Bowflex."}]},
   {id:"m2-chin", name:"Pull-up", pattern:"pull", short:true, tag:"Back · biceps", warmups:"—", target:"Bodyweight · 5–12 · 1–2 RIR", note:"Palms away, hands just wider than shoulders. Full hang at the bottom, chest to the bar.", credits:{back:1, biceps:.5, rear:.5}, subs:[{name:"1-arm DB Row",note:"If the bar isn't up. Bowflex at 52.5."}]},
-  {id:"m2-goblet", name:"DB Goblet Squat", pattern:"squat", short:true, tag:"Quads · glutes", warmups:"—", target:"One Bowflex at 52.5 · 12–20 · 1–2 RIR", note:"Hold it vertically at your chest. Heels on the yoga blocks if the knee is happy with it; squat only as deep as stays pain-free.", credits:{quads:1, hams:.5}, subs:[{name:"DB Reverse Lunge",note:"Fixed 30s, if the knee prefers it."}]},
+  {id:"m2-goblet", name:"DB Goblet Squat", pattern:"squat", short:true, tag:"Quads · glutes", warmups:"—", target:"One Bowflex at 52.5 · 12–20 · 1–2 RIR", note:"Hold it vertically at your chest.", credits:{quads:1, hams:.5}, subs:[{name:"DB Reverse Lunge",note:""}]},
   {id:"m2-leanlat", name:"Lean-Away Lateral Raise", pattern:"raise", short:true, tag:"Side delts", warmups:"—", target:"One fixed 20 · 12–20 each side · 1–2 RIR", note:"Hold a door frame, lean away, raise the free arm. Then 60 s rest and start round 2.", credits:{side:1}, subs:[]},
 ];
 function microVersion(ref){
@@ -628,7 +629,7 @@ const HOME = {
     {id:"ha-lat", name:"DB Lateral Raise", pattern:"raise", short:true, tag:"Side delts", warmups:"—", target:`Fixed 20s · 12–20 · ${RIR}`, note:"Lead with the elbows, slow on the way down.", credits:{side:1}, subs:[]},
     {id:"ha-pull", name:"Pull-up", pattern:"pull", short:true, tag:"Back · biceps", warmups:"3 easy reps", target:`Bodyweight · 6–12 · ${RIR}`, note:"Palms away, hands just wider than shoulders. Full hang at the bottom, chest to the bar. Under 6 reps: jump to the top and lower over 4 s.", credits:{back:1, biceps:.5, rear:.5},
       subs:[{name:"Pull-up",note:"Palms away, if the elbows prefer it."}]},
-    {id:"ha-legpress", name:"DB Reverse Lunge", pattern:"squat", short:true, tag:"Quads · glutes", warmups:"Bodyweight ×8 each", target:`${BF} · 8–12 each leg · ${RIR}`, note:"Step back, lower the back knee under control, drive through the front heel. Easier on the knee than a forward lunge. Stop on sharp knee pain.", credits:{quads:1, hams:.5},
+    {id:"ha-legpress", name:"DB Reverse Lunge", pattern:"squat", short:true, tag:"Quads · glutes", warmups:"Bodyweight ×8 each", target:`${BF} · 8–12 each leg · ${RIR}`, note:"Step back, lower the back knee under control, drive through the front heel.", credits:{quads:1, hams:.5},
       subs:[{name:"DB Split Squat",note:"Same position without stepping, if balance is off."}]},
     {id:"ha-legcurl", name:"Nordic Curl", pattern:"curl", short:true, tag:"Hamstrings · knee flexion", warmups:"—", target:"Bodyweight · 3–8 slow lowers · stop while you still control the top half", note:"Kneel on a folded mat, heels hooked under the couch. Lower as slowly as you can, catch yourself with your hands, push back up. Partial range for the first two weeks: the soreness is real. It's the only home move that trains the hamstrings through knee bend, the job the leg curl does.", credits:{hams:1},
       subs:[{name:"Hamstring Bridge",note:"Single leg, heel on the couch, if Nordics are too much this week."}]},
@@ -642,7 +643,7 @@ const HOME = {
     {id:"hb-press", name:"Deficit Push-up", pattern:"press", short:true, tag:"Chest · front delts", warmups:"—", target:`Bodyweight · 12–25 · ${RIR}`, note:"Hands on yoga blocks so the chest drops below the hands. 3 s down.", credits:{chest:1, front:.5, triceps:.5}, subs:[]},
     {id:"hb-pull", name:"Pull-up", pattern:"pull", short:true, tag:"Back · biceps", warmups:"3 easy reps", target:`Bodyweight · 6–12 · ${RIR}`, note:"Palms away, full hang at the bottom. Under 6 reps: jump to the top and lower over 4 s.", credits:{back:1, biceps:.5, rear:.5},
       subs:[{name:"1-arm DB Row",note:"Bowflex at 52.5 if the bar isn't up. Then it's straight sets, not a superset with the goblet squat."}]},
-    {id:"hb-goblet", name:"DB Goblet Squat", pattern:"squat", short:true, tag:"Quads · glutes", warmups:"Bodyweight ×10", target:`One Bowflex at 52.5 · 10–20 · ${RIR}`, note:"Hold it vertically at your chest. Heels on the yoga blocks if the knee is happy with it; squat only as deep as stays pain-free.", credits:{quads:1, hams:.5}, subs:[{name:"DB Reverse Lunge",note:"Fixed 30s, if the knee prefers it."}]},
+    {id:"hb-goblet", name:"DB Goblet Squat", pattern:"squat", short:true, tag:"Quads · glutes", warmups:"Bodyweight ×10", target:`One Bowflex at 52.5 · 10–20 · ${RIR}`, note:"Hold it vertically at your chest.", credits:{quads:1, hams:.5}, subs:[{name:"DB Reverse Lunge",note:""}]},
     {id:"hb-lat", name:"DB Lateral Raise", pattern:"raise", short:true, tag:"Side delts", warmups:"—", target:`Fixed 20s · 12–20 · ${RIR}`, note:"Lead with the elbows.", credits:{side:1}, subs:[]},
     {id:"hb-rear", name:"DB Rear Delt Fly", pattern:"raise", short:false, tag:"Rear delts", warmups:"—", target:`Fixed 20s · 12–20 · ${RIR}`, note:"Hinge forward with the chest near your thighs, raise wide, squeeze at the top.", credits:{rear:1}, subs:[]},
     {id:"hb-hipabd", name:"Side-Lying Hip Abduction", pattern:"raise", short:false, tag:"Glute med · hip abductors", warmups:"—", target:`One fixed 20 on the thigh · 12–20 each side · ${RIR}`, note:"Lie on your side, 20 resting on the top thigh, lift the leg slightly behind you with the toes forward. 1-s squeeze at the top. Pairs with the Copenhagen plank when it's in this week's core.", credits:{abductors:1}, subs:[]},
@@ -650,7 +651,7 @@ const HOME = {
   C:[
     {id:"hc-ohp", name:"Seated DB Overhead Press", pattern:"press", short:true, tag:"Front delts · side delts", warmups:"—", target:`Fixed 30s · 10–20 · ${RIR}`, note:"Sit on the couch edge or the floor against it. Lighter than the gym, so 3 s down and stop only 1–2 reps short.", credits:{front:1, side:.5, triceps:.5}, subs:[]},
     {id:"hc-row", name:"1-arm DB Row", pattern:"pull", short:true, tag:"Back · biceps", warmups:"—", target:`${BF1} · 10–15 each arm · ${RIR}`, note:"Hand and knee on the couch. Let the shoulder reach down, then pull the elbow to the hip.", credits:{back:1, biceps:.5, rear:.5}, subs:[]},
-    {id:"hc-quad", name:"DB Split Squat, quad bias", pattern:"squat", short:true, tag:"Quads", warmups:"Bodyweight ×8 each", target:`${BF} · 8–12 each leg · ${RIR}`, note:"Back foot on the floor, upright torso, let the front knee travel forward over the toes. The home stand-in for leg extensions. Controlled depth; stop on sharp knee pain.", credits:{quads:1, hams:.5}, subs:[]},
+    {id:"hc-quad", name:"DB Split Squat, quad bias", pattern:"squat", short:true, tag:"Quads", warmups:"Bodyweight ×8 each", target:`${BF} · 8–12 each leg · ${RIR}`, note:"Back foot on the floor, upright torso, let the front knee travel forward over the toes. The home stand-in for leg extensions. Controlled depth;", credits:{quads:1, hams:.5}, subs:[]},
     {id:"hc-legcurl", name:"Single-Leg Hamstring Bridge", pattern:"curl", short:false, tag:"Hamstrings", warmups:"—", target:`Bodyweight · 10–15 each leg · ${RIR}`, note:"Lie on your back, one heel on the couch, knee slightly bent. Drive the heel down and lift the hips.", credits:{hams:1}, subs:[]},
     {id:"hc-hipthrust", name:"Single-Leg Hip Thrust", pattern:"hinge", short:true, tag:"Glutes · hamstrings", warmups:"Bodyweight ×10", target:`${BF1} on the working hip · 10–15 each leg · ${RIR}`, note:"Shoulders on the couch edge, 1-s squeeze at the top. No partials.", credits:{hams:1}, subs:[]},
     {id:"hc-lat", name:"DB Lateral Raise", pattern:"raise", short:true, tag:"Side delts", warmups:"—", target:`Fixed 20s · 12–20 · ${RIR}`, note:"Lead with the elbows.", credits:{side:1}, subs:[]},
@@ -930,11 +931,11 @@ function weekStatus(history, ref){
   const micros = liftLike.filter(isEmergRec);
   const interval = es.some(intervalCounts);
   const homeIntervalShort = !interval && es.some(h=>h.sessionType==="Interval");
-  const z4Backup = es.some(h=>h.sessionType==="Z2" && h.runLog && h.runLog.z4Finish);
-  const z2 = es.some(h=>h.sessionType==="Z2" || h.sessionType==="LongRun" || h.sessionType==="Peloton" || (h.sessionType==="Erg" && h.erg && h.erg.kind==="steady"));
+  const z4Backup = es.some(h=>(h.sessionType==="Z2" || h.sessionType==="Run") && h.runLog && h.runLog.z4Finish);
+  const z2 = es.some(h=>h.sessionType==="Z2" || h.sessionType==="LongRun" || (h.sessionType==="Run" && (!h.runLog || !Number(h.runLog.avgHR) || Number(h.runLog.avgHR)<=(STATE.settings.ergZ2HR||141))) || h.sessionType==="Peloton" || (h.sessionType==="Erg" && h.erg && h.erg.kind==="steady"));
   let z2Min = 0, warmMin = 0;
   es.forEach(h=>{
-    if((h.sessionType==="Z2" || h.sessionType==="LongRun") && h.runLog) z2Min += parseFloat(h.runLog.minutes)||0;
+    if((h.sessionType==="Z2" || h.sessionType==="LongRun" || (h.sessionType==="Run" && (!Number(h.runLog&&h.runLog.avgHR) || Number(h.runLog.avgHR)<=(STATE.settings.ergZ2HR||141)))) && h.runLog) z2Min += parseFloat(h.runLog.minutes)||0;
     if(h.sessionType==="Peloton") z2Min += parseFloat(h.z2Min)||0;
     if(h.sessionType==="Erg" && h.erg && h.erg.kind==="steady") z2Min += (h.erg.timeSec||0)/60 || (h.durationMin||0);
     if(h.warmupZ2Min) warmMin += parseFloat(h.warmupZ2Min)||0;
@@ -2100,6 +2101,7 @@ function pickPlace(p, kind){
 function exercisesFor(s, tier, place){ return buildSession(s, tier, place).list; }
 function enterWorkout(s){
   if(LIFTS.includes(s) && homeOnly() && (STATE.selectedTier||"Full")!=="Emergency" && !STATE._partsOK){ STATE.pendingLift = s; STATE.partsSel = STATE.partsSel && STATE.partsSel.length ? STATE.partsSel : partsSuggest(); goto("parts"); return; }
+  if(s==="Run"){ STATE.runStd = null; goto("runStd"); return; }
   if(s==="Interval" && STATE.selectedIntPlace!=="home"){ goto(halfOn() ? "half" : "runLib"); return; }
   const tier = s==="Micro" ? "Emergency" : LIFTS.includes(s) ? (STATE.selectedTier || "Full") : null;
   const place = s==="Micro" || tier==="Emergency" ? "home" : LIFTS.includes(s) ? STATE.selectedPlace : s==="Interval" ? STATE.selectedIntPlace : null;
@@ -2261,7 +2263,7 @@ function markComplete(){
     if(STATE.runLog.calves) credited.calves = 2;
   }
   if(sessionType==="Z2"){
-    rec.runLog = {mode:STATE.runLog.mode||"run", minutes:STATE.runLog.minutes||"", avgHR:STATE.runLog.avgHR||"", distance:STATE.runLog.distance||"", z4Finish:!!STATE.runLog.z4Finish, calves:!!STATE.runLog.calves};
+    rec.runLog = {mode:STATE.runLog.mode||"run", minutes:STATE.runLog.minutes||"", avgHR:STATE.runLog.avgHR||"", maxHR:STATE.runLog.maxHR||"", distance:STATE.runLog.distance||"", z4Finish:!!STATE.runLog.z4Finish, calves:!!STATE.runLog.calves};
     if(STATE.runLog.calves) credited.calves = 2;
   }
   rec.setsCredited = credited;
@@ -2338,7 +2340,7 @@ function render(){
   const v = STATE.view;
   html += v==="dashboard" ? renderDashboard() : v==="sleep" ? renderSleep() : v==="recommend" ? renderRecommend() : v==="workout" ? renderWorkout()
         : v==="timer" ? renderTimer() : v==="history" ? renderHistory() : v==="editInterval" ? renderEditInterval() : v==="library" ? renderLibrary()
-        : v==="rules" ? renderRules() : v==="settings" ? renderSettings() : v==="logPast" ? renderLogPast() : v==="progress" ? renderProgress() : v==="ergHome" ? renderErgHome() : v==="ergRun" ? renderErgRun() : v==="ergLog" ? renderErgLog() : v==="insights" ? renderInsights() : v==="parts" ? renderParts() : v==="summary" ? renderSummary() : v==="week" ? renderWeek() : v==="trends" ? renderTrends() : v==="runLib" ? renderRunLib() : v==="runPrev" ? renderRunPrev() : v==="runGo" ? renderRunGo() : v==="runChk" ? renderRunChk() : v==="paces" ? renderPaces() : v==="half" ? renderHalf() : v==="editRec" ? renderEditRec() : renderDashboard();
+        : v==="rules" ? renderRules() : v==="settings" ? renderSettings() : v==="logPast" ? renderLogPast() : v==="progress" ? renderProgress() : v==="ergHome" ? renderErgHome() : v==="ergRun" ? renderErgRun() : v==="ergLog" ? renderErgLog() : v==="insights" ? renderInsights() : v==="parts" ? renderParts() : v==="summary" ? renderSummary() : v==="week" ? renderWeek() : v==="trends" ? renderTrends() : v==="runLib" ? renderRunLib() : v==="runPrev" ? renderRunPrev() : v==="runGo" ? renderRunGo() : v==="runChk" ? renderRunChk() : v==="paces" ? renderPaces() : v==="half" ? renderHalf() : v==="editRec" ? renderEditRec() : v==="runStd" ? renderRunStd() : renderDashboard();
   html += `</div>`;
   if(STATE.sheet && v==='workout') html += renderSheet();
   app.innerHTML = html;
@@ -2410,7 +2412,7 @@ function renderDashboard(){
     else if(sp.done) specLine = `<span class="warn"><b>${sp.label}</b> block is done (8 weeks). Pick the next muscle in Settings.</span>`;
     else specLine = `Building <b>${sp.label}</b> · week ${sp.week} of ${SPEC_BLOCK_WEEKS}.`;
   }
-  const rows = (homeOnly() ? ["A"] : ["A","B","C"]).concat(["Micro","Interval","Z2","Flex","Rest"]).map(s=>{ const m = SESSION_META[s];
+  const rows = (homeOnly() ? ["A"] : ["A","B","C"]).concat(["Micro","Interval","Z2","Run","Flex","Rest"]).map(s=>{ const m = SESSION_META[s];
     return `<button class="rowCard" onclick="pickManual('${s}')"><div class="icon" style="background:${m.color}22;color:${m.color}">${icn(m.icon)}</div><div class="txt"><div class="t1">${m.label}${s===next?' <span style="color:var(--faint);font-weight:500">· next lift</span>':''}</div><div class="t2">${subFor(s)}</div></div><div class="chev">${icn('chevRight')}</div></button>`; }).join("");
   return `
     ${STATE.syncNote ? `<div class="callout gold">${icn('alert')}<div class="t">${esc(STATE.syncNote)}</div></div>` : ""}
@@ -2605,13 +2607,14 @@ function renderWorkout(){
   if(s==="Z2"){
     const st = weekStatus(STATE.history, STATE.today);
     const mode = STATE.runLog.mode || "run";
-    b += `<div class="optCard"><div class="t2" style="color:var(--soft)">Easy run, 30–45 min, HR ≤ 141 the whole way, or a steady row. On a lift day, start it at least 3 hours after lifting. Bad weather or the knee says no: a 50–55 min easy run or Peloton ride at the same HR. Keep it pure Zone 2 so it does its own job.</div></div>
+    b += `<div class="optCard"><div class="t2" style="color:var(--soft)">Easy run, 30–45 min, HR ≤ 141 the whole way, or a steady row. On a lift day, start it at least 3 hours after lifting. Add the finisher if you want it: 3 × 3 min at HR 156+, 1 easy minute between.</div></div>
       <div class="tierRow"><button class="tierBtn ${mode==='run'?'on Short':''}" onclick="updateRun('mode','run');render()">Run</button><button class="tierBtn ${mode==='peloton'?'on Short':''}" onclick="updateRun('mode','peloton');render()">Peloton</button></div>`;
     if(!st.intensityDone) b += `<div class="callout red">${icn('flame')}<div class="t"><b>No intervals this week.</b> Finish the run with 3 × 3 min at HR 156+ (Z4), 1 easy minute between. Steer by HR, not pace. This counts as the week's intensity session.</div></div>
       <label class="chk"><input type="checkbox" id="z4Chk" ${STATE.runLog.z4Finish?'checked':''} onchange="updateRun('z4Finish',this.checked)"><span><b>I did the Z4 finish.</b></span></label>`;
     const R = STATE.runLog;
     b += `<div class="inputRow"><div class="inField"><label for="rl-min">Minutes</label><input id="rl-min" inputmode="decimal" placeholder="52" value="${esc(R.minutes||'')}" oninput="updateRun('minutes',this.value)"></div>
-      <div class="inField"><label for="rl-hr">Avg HR</label><input id="rl-hr" inputmode="numeric" placeholder="141" value="${esc(R.avgHR||'')}" oninput="updateRun('avgHR',this.value)"></div>
+      <div class="inField"><label for="rl-hr">Avg HR</label><input id="rl-hr" inputmode="numeric" placeholder="131" value="${esc(R.avgHR||'')}" oninput="updateRun('avgHR',this.value)"></div>
+      <div class="inField"><label for="rl-max">Max HR</label><input id="rl-max" inputmode="numeric" placeholder="167" value="${esc(R.maxHR||'')}" oninput="updateRun('maxHR',this.value)"></div>
       <div class="inField"><label for="rl-d">${(STATE.runLog.mode||"run")==="peloton"?"Miles (bike)":"Miles"}</label><input id="rl-d" inputmode="decimal" placeholder="5.75" value="${esc(R.distance||'')}" oninput="updateRun('distance',this.value)"></div></div>
       <div class="inField" style="margin:10px 0 14px"><label for="rl-n">Notes</label><textarea id="rl-n" rows="2" oninput="updateRun('notes',this.value)">${esc(R.notes||'')}</textarea></div>
       <label class="chk"><input type="checkbox" id="calvesChk" ${R.calves?'checked':''} onchange="updateRun('calves',this.checked)"><span><b>Calf sets done:</b> 2 sets single-leg standing DB calf raise per leg, 1–2 RIR.</span></label>`;
@@ -2755,7 +2758,7 @@ function renderRules(){
     ${R("Home progression","Loads are fixed, so add reps to the top of the range, then slow the lowering to 4 s with a 1-s pause in the stretch. Home loads are logged separately from gym loads.")}
     ${R("Peloton intervals","Count as the week's intensity only with 9+ min in Zone 4+ on your Apple Watch, the same dose as the Z4 run finish. Under that, the Z4 finish moves to the next Z2 run.")}
     <div class="sectionLabel">Warm-up</div>
-    ${R("Elliptical, not stretching","10 min elliptical before Full sessions, 5 before Short, at HR under 142. It raises muscle temperature and adds Zone 2 minutes; the warm-up sets do the lifting-specific work. No running before lifting: the knee rule is zero-impact. Long static stretches (60 s+ per muscle) cut strength about 4.6%; keep any static stretch under 60 s or save it for after.")}
+    ${R("Elliptical, not stretching","10 min elliptical before Full sessions, 5 before Short, at HR under 142. It raises muscle temperature and adds Zone 2 minutes; the warm-up sets do the lifting-specific work.  Long static stretches (60 s+ per muscle) cut strength about 4.6%; keep any static stretch under 60 s or save it for after.")}
     <div class="sectionLabel">Progression</div>
     ${R("When to add weight","When both working sets reach the top of the rep range with 1–2 reps still left, add the increment on the card: 5 lb for most upper-body lifts, 2.5 lb per DB on raises and curls, 10 lb on leg press, RDL and hip thrust. If set 1 falls below the bottom of the range, drop one increment. Each card shows last session's numbers and today's call.")}
     <div class="sectionLabel">Volume</div>
@@ -2854,7 +2857,7 @@ function renderSettings(){
     noBench:{id:"hu-kickback-nb", name:"Bent-Over DB Kickback", pattern:"press", short:false, tag:"Triceps", warmups:"—", target:`Fixed 20s · 12–20 · ${RIR}`, note:"Hinge forward, upper arms pinned, straighten fully.", credits:{triceps:1}, subs:[]}, subs:[]});
   const spiderCurl = N({id:"hu-spider", needs:["bench"], name:"Spider Curl", pattern:"curl", short:false, tag:"Biceps · shortened", warmups:"—", target:`Fixed 20s · 10–15 · ${RIR}`, note:"Chest on the 45° bench, arms hanging straight down in front. Curl without letting the elbows drift; squeeze hard at the top.", credits:{biceps:1},
     noBench:{id:"hu-spider-nb", name:"Concentration Curl", pattern:"curl", short:false, tag:"Biceps", warmups:"—", target:`One fixed 20 · 10–15 each arm · ${RIR}`, note:"Seated, elbow braced on the inner thigh.", credits:{biceps:1}, subs:[]}, subs:[]});
-  const goblet = N({id:"hl-goblet", name:"Heels-Elevated Goblet Squat", pattern:"squat", short:true, tag:"Quads", warmups:"Bodyweight ×10", target:`One Bowflex at 52.5 · 12–20 · ${RIR}`, note:"Heels on a plate or yoga block, DB vertical at your chest, sit straight down between your heels. Stop at the depth the knee is happy with.", credits:{quads:1, hams:.5}, subs:[{name:"DB Reverse Lunge",note:"If the knee prefers it."}]});
+  const goblet = N({id:"hl-goblet", name:"Heels-Elevated Goblet Squat", pattern:"squat", short:true, tag:"Quads", warmups:"Bodyweight ×10", target:`One Bowflex at 52.5 · 12–20 · ${RIR}`, note:"Heels on a plate or yoga block, DB vertical at your chest, sit straight down between your heels.", credits:{quads:1, hams:.5}, subs:[{name:"DB Reverse Lunge",note:""}]});
   const calf = N({id:"hl-calf", name:"Single-Leg DB Calf Raise", pattern:"calf", short:false, tag:"Calves", warmups:"—", target:`One Bowflex at 52.5 · 10–20 each leg · ${RIR}`, note:"Ball of the foot on a step, hold a rail or wall. Full stretch at the bottom with a 1-s pause, all the way up.", credits:{calves:1}, subs:[]});
 
   const boRow = N({id:"hu-borow", name:"Bent-Over DB Row", pattern:"pull", short:true, tag:"Back · rear delts · biceps", warmups:"1 × 8 slow", target:`${BF} · 8–15 · ${RIR}`, note:"Hinge to about 45°, soft knees, flat back, DBs hanging under the shoulders. Row both to the hips, squeeze 1 s, lower over 3 s. If the lower back gives out before the lats, switch to the chest-supported row.", credits:{back:1, rear:.5, biceps:.5}, subs:[{name:"1-arm DB Row",note:"Hand and knee on the bench, if the lower back is tired."}]});
@@ -3742,7 +3745,7 @@ const BENCH_EX = {
     subs:[{name:"Feet-Elevated Deficit Push-up",note:"If the bench is in use. Feet on the bench, hands on yoga blocks."}]},
   "hb-press":{id:"hbb-press", needs:["bench"], name:"Flat DB Bench Press", pattern:"press", short:true, tag:"Chest · front delts", warmups:"—", target:`${BF} · 8–15 · ${RIR}`, note:"Flat bench, feet planted, slight arch. 3 s down to the chest line. Past 15 reps: slower lowering and a pause before adding reps.", credits:{chest:1, front:.5, triceps:.5},
     subs:[{name:"Deficit Push-up",note:"Hands on yoga blocks, 3 s down."}]},
-  "hb-goblet":{id:"hbb-bss", needs:["bench"], name:"Bulgarian Split Squat", pattern:"squat", short:true, tag:"Quads · glutes", warmups:"Bodyweight ×8 each", target:`${BF} · 8–12 each leg · ${RIR}`, note:"Rear foot on the bench, front foot far enough out that the front knee tracks over the toes. The best way to make 52.5 lb heavy for the legs. Controlled depth; stop on sharp knee pain.", credits:{quads:1, hams:.5},
+  "hb-goblet":{id:"hbb-bss", needs:["bench"], name:"Bulgarian Split Squat", pattern:"squat", short:true, tag:"Quads · glutes", warmups:"Bodyweight ×8 each", target:`${BF} · 8–12 each leg · ${RIR}`, note:"Rear foot on the bench, front foot far enough out that the front knee tracks over the toes. The best way to make 52.5 lb heavy for the legs. Controlled depth;", credits:{quads:1, hams:.5},
     subs:[{name:"DB Goblet Squat",note:"One Bowflex at 52.5, if the knee prefers it."}]},
   "hc-chest":{id:"hcb-fly", needs:["bench"], name:"Incline DB Fly", pattern:"raise", short:true, tag:"Chest · stretched", warmups:"—", target:`Fixed 30s · 10–15 · ${RIR}`, note:"Bench at 30°, soft elbows, lower until you feel the stretch across the chest, pause, squeeze up. Stands in for the cable fly.", credits:{chest:1},
     subs:[{name:"Deficit Push-up",note:"Hands on yoga blocks, 3 s down."}]},
@@ -4773,7 +4776,7 @@ function renderEditRec(){
   }
   if(r.erg){ const E = r.erg;
     b += `<div class="sectionLabel">Row</div>${inp("Distance (m)", "erg.dist", E.dist, "numeric")}${inp("Time (seconds)", "erg.timeSec", E.timeSec, "numeric")}${inp("Average split (seconds per 500 m)", "erg.avgSplit", E.avgSplit)}${inp("Strokes per minute", "erg.spm", E.spm, "numeric")}${inp("Average HR", "erg.avgHR", E.avgHR, "numeric")}${inp("Max HR", "erg.maxHR", E.maxHR, "numeric")}`; }
-  if(r.runLog){ b += `<div class="sectionLabel">Run</div>${inp("Minutes", "runLog.minutes", r.runLog.minutes)}${inp("Distance (miles)", "runLog.distance", r.runLog.distance)}${inp("Average HR", "runLog.avgHR", r.runLog.avgHR, "numeric")}`; }
+  if(r.runLog){ b += `<div class="sectionLabel">Run</div>${inp("Minutes", "runLog.minutes", r.runLog.minutes)}${inp("Distance (miles)", "runLog.distance", r.runLog.distance)}${inp("Average HR", "runLog.avgHR", r.runLog.avgHR, "numeric")}${inp("Max HR", "runLog.maxHR", r.runLog.maxHR, "numeric")}`; }
   if(!r.exercises && !r.erg && !r.runLog) b += inp("Minutes", "durationMin", r.durationMin);
   b += `<label class="formLbl">Notes</label><textarea class="inp" rows="3" oninput="edSet('notes', this.value)">${esc(r.notes||'')}</textarea>
     <button class="primaryBtn" style="margin-top:14px" onclick="saveEditRec()">Save changes</button>`;
@@ -4813,6 +4816,52 @@ function ergTotalsHTML(){
 
 /* Obsidian popups off by default (one-time switch for existing installs) */
 function obsMigrate(){ if(STATE.settings.obsOffV) return; saveSettings({...STATE.settings, obsOffV:1, mdOffer:false, obsAuto:false}); }
+
+/* ---- "Run": the usual ~4-mile run, logged with distance, time, avg and max HR, optional finisher ---- */
+function z4Floor(){ return STATE.settings.ergZ4HR || 156; }
+function z2Cap(){ return STATE.settings.ergZ2HR || 141; }
+function renderRunStd(){
+  const v = STATE.runStd = STATE.runStd || {date:isoDate(STATE.today), mi:"", min:"", hr:"", max:"", fin:false};
+  const pace = parseFloat(v.min)>0 && parseFloat(v.mi)>0 ? rpFmt(parseFloat(v.min)*60/parseFloat(v.mi)) : null;
+  const f = (id,lbl,key,ph,mode)=>`<div class="inField"><label for="${id}">${lbl}</label><input id="${id}" inputmode="${mode||'decimal'}" placeholder="${ph}" value="${esc(v[key]||'')}" oninput="STATE.runStd['${key}']=this.value;${key==='max'?"if(+this.value>=z4Floor()&&!STATE.runStd.finTouched){STATE.runStd.fin=true;render();}":""}${key==='min'||key==='mi'?"runStdPace()":""}"></div>`;
+  return `<button class="back" onclick="STATE.runStd=null;goto('dashboard')">${icn('chevLeft')} Back</button>
+    <div style="font-size:22px;font-weight:800;margin-bottom:4px">Run</div>
+    <div class="optCard"><div class="t2" style="color:var(--soft)">Your usual: about 4 miles, mostly at HR ≤ ${z2Cap()}. Add the finisher if you want it: 3 × 3 min at HR ${z4Floor()}+, 1 easy minute between. If your average stays at ${z2Cap()} or under, it counts toward Zone 2.</div></div>
+    <div class="inputRow">${f("rs-mi","Miles","mi","4")}${f("rs-min","Minutes","min","33")}</div>
+    <div id="rsPace" style="font-size:13px;color:var(--dim);margin:-4px 0 10px">${pace?`Pace ${pace}/mi`:""}</div>
+    <div class="inputRow">${f("rs-hr","Avg HR","hr","131","numeric")}${f("rs-max","Max HR","max","167","numeric")}</div>
+    <label class="chk"><input type="checkbox" ${v.fin?'checked':''} onchange="STATE.runStd.fin=this.checked;STATE.runStd.finTouched=true"><span><b>I did the finisher.</b> 3 × 3 min at HR ${z4Floor()}+. A max HR of ${z4Floor()} or more ticks this for you.</span></label>
+    <div class="inField" style="margin:8px 0"><label for="rs-date">Date</label><input id="rs-date" class="dateIn" type="date" value="${esc(v.date)}" onchange="STATE.runStd.date=this.value"></div>
+    <label class="formLbl">Notes</label><textarea class="inp" rows="2" oninput="STATE.runStd.notes=this.value">${esc(v.notes||'')}</textarea>
+    <button class="primaryBtn" style="background:var(--orange,#F97316);margin-top:10px" onclick="saveRunStd()">Save run ${icn('chevRight')}</button>`;
+}
+function runStdPace(){ const v = STATE.runStd, el = document.getElementById("rsPace"); if(!el) return; const m = parseFloat(v.min), d = parseFloat(v.mi); el.textContent = m>0 && d>0 ? `Pace ${rpFmt(m*60/d)}/mi` : ""; }
+async function saveRunStd(){
+  const v = STATE.runStd || {}, min = parseFloat(v.min), mi = parseFloat(v.mi);
+  if(!(min>0) && !(mi>0)){ showToast("Add the time or the distance", true); return; }
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(v.date||"") ? v.date : isoDate(STATE.today), d = parseISO(date);
+  const rec = {id:newId("Run"), v:2, date, dayOfWeek:DAY_NAMES[d.getDay()], sessionType:"Run", tier:"N/A", completedAt:new Date().toISOString(), notes:v.notes||null, setsCredited:{},
+    durationMin: min>0 ? Math.round(min) : null, sleepBucket: STATE.sleepChoice ? STATE.sleepChoice.label : null,
+    runLog:{mode:"run", minutes: min>0 ? String(min) : "", distance: mi>0 ? String(mi) : "", avgHR: v.hr||"", maxHR: v.max||"", z4Finish: !!v.fin, calves:false}};
+  rec.run = {kind:"steady", name:"Run", avgHR:Number(v.hr)||null, maxHR:Number(v.max)||null, finisher:!!v.fin};
+  STATE.history = normalizeHistory([rec, ...STATE.history]); lsSet(LS_HIST, STATE.history); STATE.runStd = null;
+  const where = await persistRecord(rec); showToast(where==="cloud" ? "Run saved" : "Run saved on this device");
+  showSummary(rec);
+}
+function steadySummary(r){
+  const L = r.runLog, mi = parseFloat(L.distance), min = parseFloat(L.minutes), hr = Number(L.avgHR)||null, mx = Number(L.maxHR)||null;
+  const pace = mi>0 && min>0 ? min*60/mi : null, lines = [];
+  const prev = STATE.history.find(h=>h.id!==r.id && h.sessionType==="Run" && h.date<=r.date && h.runLog && Math.abs(parseFloat(h.runLog.distance)-mi) <= 0.6 && parseFloat(h.runLog.minutes)>0);
+  let headline = `${mi>0?mi+" mi":""}${mi>0&&min>0?" in ":""}${min>0?rpFmt(min*60):""}${pace?` · ${rpFmt(pace)}/mi`:""}${hr?` · avg HR ${hr}`:""}.`;
+  if(prev && pace){ const pp = parseFloat(prev.runLog.minutes)*60/parseFloat(prev.runLog.distance), dp = Math.round(pp - pace), ph = Number(prev.runLog.avgHR)||null;
+    lines.push({st: dp>2 ? "up" : dp<-2 ? "down" : "same", txt:`Pace ${dp>2?`${dp} s/mi faster`:dp<-2?`${-dp} s/mi slower`:"about the same"} than ${fmtShort(parseISO(prev.date))} (${rpFmt(pp)}/mi)`});
+    if(hr && ph) lines.push({st: hr<ph ? "up" : hr>ph ? "down" : "same", txt:`Avg HR ${hr} vs ${ph}${hr<ph&&dp>=0?": faster at a lower heart rate, which is fitness":""}`}); }
+  else lines.push({st:"first", txt:"First run of this distance logged: the next one gets a comparison."});
+  if(hr) lines.push({st: hr<=z2Cap() ? "up" : "same", txt: hr<=z2Cap() ? `Counts toward Zone 2 (avg ${hr} ≤ ${z2Cap()})` : `Avg HR above ${z2Cap()}: logged as a run, not Zone 2`});
+  if(L.z4Finish) lines.push({st:"up", txt:`Finisher done${mx?` · max HR ${mx}`:""}`});
+  return {kind:"run", headline, lines, trend:[], weekLine:""};
+}
+{ const _bs2 = buildSummary; buildSummary = function(rec){ return rec && rec.sessionType==="Run" && rec.runLog ? steadySummary(rec) : _bs2(rec); }; }
 
 /* ============================================================
    INIT

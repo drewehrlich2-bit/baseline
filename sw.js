@@ -3,7 +3,7 @@
    file for changes; a new VERSION downloads in the background and waits until you tap
    "Update now" in the app, so an update never interrupts a workout. Your log is not in
    this cache: it lives in the app's own storage and is never touched by an update. */
-const VERSION = "bg-2026-12-14a";
+const VERSION = "bg-2026-12-15a";
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png", "./firebase-sdk.js"];
 
 self.addEventListener("install", e=>{
