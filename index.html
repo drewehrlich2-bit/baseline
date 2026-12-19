@@ -4913,7 +4913,30 @@ function dayAdjust(session){
 
 /* Apple Watch: a Shortcut copies "baseline type=row avg=128 max=149 min=34 date=2026-12-18" to the clipboard.
    iOS opens Shortcut links in Safari, not in the home-screen app, so the clipboard carries it across. */
+/* Raw lines from the Shortcuts: S|stage|start|end (sleep), V|value (HRV), R|value (resting HR), H|value (heart rate). */
+function rawHealthParse(text){
+  const L = String(text||"").split(/\r?\n|\r/).map(x=>x.trim()).filter(Boolean);
+  if(!L.some(x=>/^[SVRH]\s*\|/i.test(x))) return null;
+  const num = v=>{ const n = parseFloat(String(v||"").replace(",", ".")); return isFinite(n) && n>0 ? n : null; };
+  const dt = v=>{ v = String(v||"").trim(); let t = Date.parse(v); if(isNaN(t)) t = Date.parse(v.replace(/ at /i, " ").replace(/\u202f/g, " ")); return isNaN(t) ? null : t; };
+  const iv = [], V = [], R = [], H = [];
+  L.forEach(x=>{ const f = x.split("|").map(y=>y.trim()), k = f[0].toUpperCase();
+    if(k==="S"){ if(/awake|in ?bed/i.test(f[1]||"")) return; const a = dt(f[2]), b = dt(f[3]); if(a && b && b>a && b-a < 16*3600e3) iv.push([a,b]); }
+    else if(k==="V"){ const n = num(f[1]); if(n) V.push(n); }
+    else if(k==="R"){ const n = num(f[1]); if(n) R.push(n); }
+    else if(k==="H"){ const n = num(f[1]); if(n && n<240) H.push(n); } });
+  const cut = Date.now() - 20*3600e3; let sleep = null;
+  const nights = iv.filter(([a,b])=>b>cut).sort((p,q)=>p[0]-q[0]);
+  if(nights.length){ let tot = 0, cs = nights[0][0], ce = nights[0][1];
+    nights.slice(1).forEach(([a,b])=>{ if(a<=ce) ce = Math.max(ce,b); else { tot += ce-cs; cs = a; ce = b; } }); tot += ce-cs; sleep = Math.round(tot/3600e3*10)/10; }
+  const avg = a=>a.length ? a.reduce((x,y)=>x+y,0)/a.length : null;
+  return {sleep, hrv: V.length ? Math.round(avg(V)) : null, rhr: R.length ? Math.round(R[0]) : null, avg: H.length ? Math.round(avg(H)) : null, max: H.length ? Math.max(...H) : null, nH:H.length};
+}
 function watchParse(text){
+  const raw = rawHealthParse(text);
+  if(raw){ const ty = (String(text).match(/type\s*=\s*([a-z]+)/i)||[])[1] || "";
+    const type = /row/i.test(ty) ? "row" : /run|walk/i.test(ty) ? "run" : /lift|strength/i.test(ty) ? "lift" : /night|sleep|morning/i.test(ty) || (!raw.nH && (raw.sleep || raw.hrv || raw.rhr)) ? "night" : null;
+    return {type, min:null, mi:null, m:null, avg:raw.avg, max:raw.max, sleep:raw.sleep, rhr:raw.rhr, hrv:raw.hrv, date:isoDate(new Date())}; }
   text = String(text||""); if(!/(avg|max|hr|sleep|rhr|hrv)\s*[=:]/i.test(text)) return null;
   const o = {}; text.replace(/([a-z]+)\s*[=:]\s*([^\s;&,]+)/gi, (_,k,v)=>{ o[k.toLowerCase()] = v; return _; });
   const num = k=>{ const v = parseFloat(String(o[k]||"").replace(",", ".")); return isFinite(v) && v>0 ? v : null; };
