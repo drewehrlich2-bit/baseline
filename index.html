@@ -4968,10 +4968,17 @@ function listHealthParse(text){
       return {date: isoDate(new Date(n.end)), sleep: Math.round(tot/3600e3*10)/10, start: n.iv[0][0], end: n.end}; }).filter(n=>n.sleep>=1);
   }
   const HV = nums("hrv").filter(x=>x<300), HVd = dates("hrvstarts"), RV = nums("rhr"), RVd = dates("rhrstarts");
-  if(HVd.length===HV.length && HV.length){ const by = {}; HV.forEach((v,i)=>{ const t = HVd[i]; if(!t) return; const d = new Date(t); if(d.getHours()>=18) d.setDate(d.getDate()+1); else if(d.getHours()>=12) return; const k = isoDate(d); (by[k] = by[k]||[]).push(v); });
-    Object.keys(by).forEach(k=>{ let n = nights.find(x=>x.date===k); if(!n){ n = {date:k}; nights.push(n); } n.hrv = Math.round(avg(by[k])); }); }
-  if(RVd.length===RV.length && RV.length){ RV.forEach((v,i)=>{ const t = RVd[i]; if(!t) return; const k = isoDate(new Date(t)); let n = nights.find(x=>x.date===k); if(!n){ n = {date:k}; nights.push(n); } if(!n.rhr) n.rhr = Math.round(v); }); }
-  return {type: isNight ? "night" : null, nights: nights.length>1 ? nights : null, sleep: sleep===0 ? null : sleep, noSleep: sleep===0, hrv: hrvA.length ? Math.round(avg(hrvA)) : null, rhr: rhr ? Math.round(rhr) : null,
+  /* HRV counts only while asleep: readings inside a night's sleep window (±1 h). Daytime readings are dropped. */
+  if(HVd.length===HV.length && HV.length){ nights.forEach(n=>{ if(!n.start) return; const v = HV.filter((x,i)=>HVd[i] && HVd[i]>=n.start-3600e3 && HVd[i]<=n.end+3600e3); if(v.length) n.hrv = Math.round(avg(v)); }); }
+  /* Resting HR: one value per calendar day, newest reading wins */
+  const rhrBy = {}; if(RVd.length===RV.length && RV.length){ RV.forEach((v,i)=>{ const t = RVd[i]; if(!t) return; const k = isoDate(new Date(t)); if(!rhrBy[k] || t > rhrBy[k].t) rhrBy[k] = {t, v}; });
+    Object.keys(rhrBy).forEach(k=>{ let n = nights.find(x=>x.date===k); if(!n){ n = {date:k}; nights.push(n); } n.rhr = Math.round(rhrBy[k].v); }); }
+  const todayN = nights.find(x=>x.date===isoDate(new Date()));
+  const dated = HVd.length===HV.length && HV.length>0, rDated = RVd.length===RV.length && RV.length>0;
+  const lnN = nights.filter(x=>x.start && x.end > now - 20*3600e3).pop();
+  const hrvOut = dated ? (lnN && lnN.hrv ? lnN.hrv : null) : (hrvA.length ? Math.round(avg(hrvA)) : null);
+  const rhrOut = rDated ? (todayN && todayN.rhr ? todayN.rhr : (rhr ? Math.round(rhr) : null)) : (rhr ? Math.round(rhr) : null);
+  return {type: isNight ? "night" : null, nights: nights.filter(x=>x.start || x.rhr).length>1 && nights.some(x=>x.start && x.end < now - 20*3600e3) ? nights : null, sleep: sleep===0 ? null : sleep, noSleep: sleep===0, hrv: hrvOut, rhr: rhrOut,
     avg: !isNight && H.length ? Math.round(avg(H)) : null, max: !isNight && H.length ? Math.max(...H) : null, min:null, mi:null, m:null, date:isoDate(new Date())};
 }
 function watchParse(text){
