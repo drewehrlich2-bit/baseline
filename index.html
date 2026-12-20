@@ -4936,8 +4936,8 @@ function rawHealthParse(text){
    stages: Core Deep REM … / starts: Dec 19, 2026 at 12:00 AM … / ends: … / hrv: … / rhr: … / hr: … */
 function listHealthParse(text){
   text = String(text||"").replace(/[\u202f\u00a0]/g, " ");
-  if(!/(stages|starts|ends|hrv|rhr|hr)\s*:/i.test(text)) return null;
-  const sec = {}; const re = /(hrvstarts|rhrstarts|stages|starts|ends|hrv|rhr|hr)\s*:/gi; let m, marks = [];
+  if(!/(stages|starts|ends|hrv|rhr|hr|vo2)\s*:/i.test(text)) return null;
+  const sec = {}; const re = /(hrvstarts|rhrstarts|vo2starts|stages|starts|ends|hrv|rhr|hr|vo2)\s*:/gi; let m, marks = [];
   while((m = re.exec(text))) marks.push({k:m[1].toLowerCase(), i:m.index, j:re.lastIndex});
   marks.forEach((x,n)=>{ sec[x.k] = text.slice(x.j, n+1<marks.length ? marks[n+1].i : text.length); });
   const DATE = /([A-Z][a-z]{2,8}\.? \d{1,2}, \d{4}(?:,| at)? \d{1,2}:\d{2}(?::\d{2})? ?[AP]M|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)/g;
@@ -4957,7 +4957,10 @@ function listHealthParse(text){
   let H = nums("hr").filter(x=>x<240); const HS = dates("starts");
   if(sec.hr && HS.length===H.length && HS.length){ H = H.filter((x,i)=>HS[i] && HS[i] > now - 90*60e3); }
   const rhr = nums("rhr")[0] || null, hrvA = nums("hrv").filter(x=>x<300);
-  const isNight = !!(sec.stages || sec.hrv || sec.rhr);
+  const isNight = !!(sec.stages || sec.hrv || sec.rhr || sec.vo2);
+  /* Cardio Fitness (VO2 max): the Watch estimates it now and then from outdoor walks and runs */
+  const VO = nums("vo2").filter(x=>x>=15 && x<=90), VOd = dates("vo2starts"), vo2 = [];
+  if(VO.length && VOd.length===VO.length) VO.forEach((v,i)=>{ if(VOd[i]) vo2.push({date:isoDate(new Date(VOd[i])), v:Math.round(v*10)/10}); });
   /* Backfill: several nights in one paste. A night = asleep stretches with gaps under 4 h, filed under the date it ended. */
   let nights = [];
   if(stages.length && S.length && E.length){
@@ -4978,7 +4981,7 @@ function listHealthParse(text){
   const lnN = nights.filter(x=>x.start && x.end > now - 20*3600e3).pop();
   const hrvOut = dated ? (lnN && lnN.hrv ? lnN.hrv : null) : (hrvA.length ? Math.round(avg(hrvA)) : null);
   const rhrOut = rDated ? (todayN && todayN.rhr ? todayN.rhr : (rhr ? Math.round(rhr) : null)) : (rhr ? Math.round(rhr) : null);
-  return {type: isNight ? "night" : null, nights: nights.filter(x=>x.start || x.rhr).length>1 && nights.some(x=>x.start && x.end < now - 20*3600e3) ? nights : null, sleep: sleep===0 ? null : sleep, noSleep: sleep===0, hrv: hrvOut, rhr: rhrOut,
+  return {type: isNight ? "night" : null, vo2, nights: nights.filter(x=>x.start || x.rhr).length>1 && nights.some(x=>x.start && x.end < now - 20*3600e3) ? nights : null, sleep: sleep===0 ? null : sleep, noSleep: sleep===0, hrv: hrvOut, rhr: rhrOut,
     avg: !isNight && H.length ? Math.round(avg(H)) : null, max: !isNight && H.length ? Math.max(...H) : null, min:null, mi:null, m:null, date:isoDate(new Date())};
 }
 function watchParse(text){
@@ -5041,7 +5044,11 @@ function morningSave(iso, obj, quiet){
   return saveSettings(STATE.settings, "Last night saved");
 }
 function sleepIdFor(h, prevH){ return h>=7 ? "7plus" : h>=6 ? "6to7" : h>=5 ? (prevH && prevH>=5 && prevH<6 ? "5to6b" : "5to6a") : h>=4 ? "4to5" : h>=3 ? "under4" : "under3"; }
+function vo2Merge(list){ if(!list || !list.length) return 0; const m = {...(STATE.settings.vo2||{})}; let n = 0; list.forEach(x=>{ if(m[x.date]!==x.v){ m[x.date] = x.v; n++; } }); STATE.settings = {...STATE.settings, vo2:m}; return n; }
+function vo2Latest(){ const m = STATE.settings.vo2 || {}, k = Object.keys(m).sort(); return k.length ? {date:k[k.length-1], v:m[k[k.length-1]]} : null; }
+function vo2Ago(days){ const m = STATE.settings.vo2 || {}, cut = isoDate(new Date(Date.now()-days*864e5)); const k = Object.keys(m).filter(d=>d<=cut).sort(); return k.length ? {date:k[k.length-1], v:m[k[k.length-1]]} : null; }
 function morningApply(w){
+  vo2Merge(w.vo2);
   if(w.nights && w.nights.length>1){
     const m = {...morningData()}; let n = 0;
     w.nights.forEach(x=>{ const o = {}; if(x.sleep) o.sleep = x.sleep; if(x.hrv) o.hrv = x.hrv; if(x.rhr) o.rhr = x.rhr; if(Object.keys(o).length){ m[x.date] = {...(m[x.date]||{}), ...o}; n++; } });
@@ -5052,6 +5059,7 @@ function morningApply(w){
   }
   const iso = isoDate(new Date()), obj = {};
   if(w.sleep) obj.sleep = w.sleep; if(w.rhr) obj.rhr = Math.round(w.rhr); if(w.hrv) obj.hrv = Math.round(w.hrv);
+  if(!Object.keys(obj).length && w.vo2 && w.vo2.length){ saveSettings({...STATE.settings}, `Cardio Fitness saved (${w.vo2.length} reading${w.vo2.length===1?'':'s'})`).then(()=>goto("dashboard")); return; }
   if(!Object.keys(obj).length){ showToast(w.noSleep ? "No sleep from last night in Health. Wear the Watch to bed." : "No sleep or heart-rate numbers in the paste.", true); return; }
   if(obj.sleep){ const y = isoDate(new Date(Date.now()-864e5)), prev = (morningData()[y]||{}).sleep; const n = lastNight(); n.sleepId = sleepIdFor(obj.sleep, prev); lsSet(LS_NIGHT, n); }
   morningSave(iso, obj).then(()=>goto("dashboard"));
@@ -5115,6 +5123,17 @@ function renderReadyCard(){
   return `<button class="rdyCard" onclick="goto('readiness')"><div class="rdyTop">${dial}<div style="flex:1;min-width:0"><div class="rdyT1">${t1}</div><div class="rdyT2">${t2}</div></div>${icn('chevRight')}</div>
     <div class="rdyStats"><div><b>${t.sleep||'—'}</b><span>sleep h</span></div><div><b>${t.hrv||'—'}</b><span>HRV</span></div><div><b>${L.today.load||0}${L.today.est?'*':''}</b><span>load today</span></div><div><b>${L.week}</b><span>load 7 d</span></div></div></button>`;
 }
+function renderVo2(){
+  const L = vo2Latest(); if(!L) return `<div class="sectionLabel">Cardio Fitness (VO2 max)</div><div class="statline">No readings yet. The Watch estimates it from outdoor walks and runs; add the vo2 lines to Baseline morning and run the backfill.</div>`;
+  const m = STATE.settings.vo2 || {}, months = {};
+  Object.keys(m).forEach(d=>{ const k = d.slice(0,7); (months[k] = months[k]||[]).push(m[d]); });
+  const mk = Object.keys(months).sort().slice(-6), a90 = vo2Ago(90), a30 = vo2Ago(30);
+  const delta = (x)=>x ? `${(L.v-x.v)>=0?'+':''}${(L.v-x.v).toFixed(1)} vs ${fmtShort(parseISO(x.date))}` : '';
+  return `<div class="sectionLabel">Cardio Fitness (VO2 max)</div>
+    <div class="statline">Latest <b class="num">${L.v}</b> mL/kg/min on ${fmtShort(parseISO(L.date))}${a30?` · ${delta(a30)}`:''}${a90 && (!a30 || a90.date!==a30.date)?` · ${delta(a90)}`:''}<br>
+    ${mk.map(k=>`${new Date(k+'-15T12:00:00').toLocaleString('en-US',{month:'short'})} <b class="num">${(months[k].reduce((x,y)=>x+y,0)/months[k].length).toFixed(1)}</b>`).join(' · ')}<br>
+    <span style="color:var(--faint)">The Watch's estimate from outdoor walks and runs. Watch the trend over months, not single readings.</span></div>`;
+}
 function renderReadiness(){
   const M = morningData(), L = loadSummary(), now = new Date();
   let rows = "";
@@ -5125,6 +5144,7 @@ function renderReadiness(){
     ${renderReadyCard().replace(`onclick="goto('readiness')"`,'')}
     <div class="sectionLabel">Training load</div>
     <div class="statline">Last 7 days: <b>${L.week}</b> · 7-day vs 28-day ratio: <b class="${L.ratio!=null&&(L.ratio>1.5||L.ratio<0.8)?'warn':'ok'}">${ratioTxt(L.ratio)}</b><br><span style="color:var(--faint)">* includes an estimate: a session with no heart rate is counted at a typical effort for its type. Paste lift heart rate from the Watch to make it real.</span></div>
+    ${renderVo2()}
     <div class="sectionLabel">Last 14 days</div>
     <div class="tblWrap" style="padding:4px 8px"><table class="rdyTbl"><tr><th>Day</th><th>Ready</th><th>HRV</th><th>RHR</th><th>Sleep</th><th>Drinks</th><th>Load</th></tr>${rows}</table></div>
     <div class="sectionLabel">How it works</div>
