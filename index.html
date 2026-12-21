@@ -4887,7 +4887,7 @@ function dayAdjust(session){
   const n = drinksN(), R = readiness(isoDate(new Date())), notes = []; let move = false, tierDrop = false;
   const lift = LIFTS.includes(session) || session==="Micro";
   if(R && !R.building){
-    if(R.zone==="r"){ notes.push(`Readiness ${R.score} (red): HRV ${R.hrv} vs your usual ${R.hrvMed}, resting HR ${R.rhr} vs ${R.rhrMed}. ${session==="Interval" ? "Hard intervals today would cost more than they give." : lift ? "Lift, one tier lighter." : "Keep it easy."}`); if(session==="Interval") move = true; if(lift) tierDrop = true; }
+    if(R.zone==="r"){ notes.push(`Readiness ${R.score} (red): HRV ${R.hrv} vs your usual ${R.hrvMed}, ${R.lbl} ${R.rhr} vs ${R.rhrMed}. ${session==="Interval" ? "Hard intervals today would cost more than they give." : lift ? "Lift, one tier lighter." : "Keep it easy."}`); if(session==="Interval") move = true; if(lift) tierDrop = true; }
     else if(R.zone==="y") notes.push(`Readiness ${R.score} (yellow): train as planned, but don't chase personal bests today.`);
   }
   if(n>=2 && session==="Interval"){ move = true; notes.push(`${n>=3?"3+":"2"} drinks last night: intervals move to another day. Alcohol raises heart rate and blunts top-end effort for about a day. Expect HR 5–10 beats higher at the same pace.`); }
@@ -4937,7 +4937,7 @@ function rawHealthParse(text){
 function listHealthParse(text){
   text = String(text||"").replace(/[\u202f\u00a0]/g, " ");
   if(!/(stages|starts|ends|hrv|rhr|hr|vo2)\s*:/i.test(text)) return null;
-  const sec = {}; const re = /(hrvstarts|rhrstarts|vo2starts|stages|starts|ends|hrv|rhr|hr|vo2)\s*:/gi; let m, marks = [];
+  const sec = {}; const re = /(hrvstarts|rhrstarts|vo2starts|hrstarts|stages|starts|ends|hrv|rhr|hr|vo2)\s*:/gi; let m, marks = [];
   while((m = re.exec(text))) marks.push({k:m[1].toLowerCase(), i:m.index, j:re.lastIndex});
   marks.forEach((x,n)=>{ sec[x.k] = text.slice(x.j, n+1<marks.length ? marks[n+1].i : text.length); });
   const DATE = /([A-Z][a-z]{2,8}\.? \d{1,2}, \d{4}(?:,| at)? \d{1,2}:\d{2}(?::\d{2})? ?[AP]M|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)/g;
@@ -4974,14 +4974,18 @@ function listHealthParse(text){
   /* HRV counts only while asleep: readings inside a night's sleep window (±1 h). Daytime readings are dropped. */
   if(HVd.length===HV.length && HV.length){ nights.forEach(n=>{ if(!n.start) return; const v = HV.filter((x,i)=>HVd[i] && HVd[i]>=n.start-3600e3 && HVd[i]<=n.end+3600e3); if(v.length) n.hrv = Math.round(avg(v)); }); }
   /* Resting HR: one value per calendar day, newest reading wins */
+  /* Sleeping heart rate: average of heart-rate readings inside each night's sleep window */
+  const SH = nums("hr").filter(x=>x>=30 && x<=150), SHd = dates("hrstarts");
+  if(sec.stages && SH.length && SHd.length===SH.length){ nights.forEach(n=>{ if(!n.start) return; const v = SH.filter((x,i)=>SHd[i] && SHd[i]>=n.start+15*60e3 && SHd[i]<=n.end); if(v.length>=3) n.shr = Math.round(avg(v)); }); }
   const rhrBy = {}; if(RVd.length===RV.length && RV.length){ RV.forEach((v,i)=>{ const t = RVd[i]; if(!t) return; const k = isoDate(new Date(t)); if(!rhrBy[k] || t > rhrBy[k].t) rhrBy[k] = {t, v}; });
     Object.keys(rhrBy).forEach(k=>{ let n = nights.find(x=>x.date===k); if(!n){ n = {date:k}; nights.push(n); } n.rhr = Math.round(rhrBy[k].v); }); }
   const todayN = nights.find(x=>x.date===isoDate(new Date()));
   const dated = HVd.length===HV.length && HV.length>0, rDated = RVd.length===RV.length && RV.length>0;
   const lnN = nights.filter(x=>x.start && x.end > now - 20*3600e3).pop();
+  const shrOut = lnN && lnN.shr ? lnN.shr : null;
   const hrvOut = dated ? (lnN && lnN.hrv ? lnN.hrv : null) : (hrvA.length ? Math.round(avg(hrvA)) : null);
   const rhrOut = rDated ? (todayN && todayN.rhr ? todayN.rhr : (rhr ? Math.round(rhr) : null)) : (rhr ? Math.round(rhr) : null);
-  return {type: isNight ? "night" : null, vo2, nights: nights.filter(x=>x.start || x.rhr).length>1 && nights.some(x=>x.start && x.end < now - 20*3600e3) ? nights : null, sleep: sleep===0 ? null : sleep, noSleep: sleep===0, hrv: hrvOut, rhr: rhrOut,
+  return {type: isNight ? "night" : null, vo2, nights: nights.filter(x=>x.start || x.rhr).length>1 && nights.some(x=>x.start && x.end < now - 20*3600e3) ? nights : null, sleep: sleep===0 ? null : sleep, noSleep: sleep===0, hrv: hrvOut, rhr: rhrOut, shr: shrOut,
     avg: !isNight && H.length ? Math.round(avg(H)) : null, max: !isNight && H.length ? Math.max(...H) : null, min:null, mi:null, m:null, date:isoDate(new Date())};
 }
 function watchParse(text){
@@ -5051,14 +5055,14 @@ function morningApply(w){
   vo2Merge(w.vo2);
   if(w.nights && w.nights.length>1){
     const m = {...morningData()}; let n = 0;
-    w.nights.forEach(x=>{ const o = {}; if(x.sleep) o.sleep = x.sleep; if(x.hrv) o.hrv = x.hrv; if(x.rhr) o.rhr = x.rhr; if(Object.keys(o).length){ m[x.date] = {...(m[x.date]||{}), ...o}; n++; } });
+    w.nights.forEach(x=>{ const o = {}; if(x.sleep) o.sleep = x.sleep; if(x.hrv) o.hrv = x.hrv; if(x.rhr) o.rhr = x.rhr; if(x.shr) o.shr = x.shr; if(Object.keys(o).length){ m[x.date] = {...(m[x.date]||{}), ...o}; n++; } });
     const t = w.nights.find(x=>x.date===isoDate(new Date()));
     if(t && t.sleep){ const nn = lastNight(); nn.sleepId = sleepIdFor(t.sleep, (m[isoDate(new Date(Date.now()-864e5))]||{}).sleep); lsSet(LS_NIGHT, nn); }
     saveSettings({...STATE.settings, morning:m}, `${n} night${n===1?'':'s'} filled in from Health`).then(()=>goto("dashboard"));
     return;
   }
   const iso = isoDate(new Date()), obj = {};
-  if(w.sleep) obj.sleep = w.sleep; if(w.rhr) obj.rhr = Math.round(w.rhr); if(w.hrv) obj.hrv = Math.round(w.hrv);
+  if(w.sleep) obj.sleep = w.sleep; if(w.rhr) obj.rhr = Math.round(w.rhr); if(w.hrv) obj.hrv = Math.round(w.hrv); if(w.shr) obj.shr = w.shr;
   if(!Object.keys(obj).length && w.vo2 && w.vo2.length){ saveSettings({...STATE.settings}, `Cardio Fitness saved (${w.vo2.length} reading${w.vo2.length===1?'':'s'})`).then(()=>goto("dashboard")); return; }
   if(!Object.keys(obj).length){ showToast(w.noSleep ? "No sleep from last night in Health. Wear the Watch to bed." : "No sleep or heart-rate numbers in the paste.", true); return; }
   if(obj.sleep){ const y = isoDate(new Date(Date.now()-864e5)), prev = (morningData()[y]||{}).sleep; const n = lastNight(); n.sleepId = sleepIdFor(obj.sleep, prev); lsSet(LS_NIGHT, n); }
@@ -5083,13 +5087,17 @@ const pctRank = (arr, v)=>{ if(!arr.length) return 50; let lo = 0, eq = 0; arr.f
 const RDY_MIN = 14;
 function readiness(iso){
   const M = morningData(), today = M[iso]; const d0 = parseISO(iso);
-  const base = []; for(let i=1;i<=30;i++){ const k = isoDate(new Date(d0.getTime() - i*864e5)); const e = M[k]; if(e && e.hrv>0 && e.rhr>0) base.push(e); }
-  if(!today || !(today.hrv>0) || !(today.rhr>0)) return base.length>=RDY_MIN ? {missing:true, n:base.length} : {building:true, n:base.length, today};
-  if(base.length < RDY_MIN) return {building:true, n:base.length, today};
-  const H = base.map(e=>e.hrv), R = base.map(e=>e.rhr);
-  const pH = pctRank(H, today.hrv), pR = pctRank(R, today.rhr), sl = today.sleep>0 ? Math.min(100, today.sleep/7.5*100) : 60;
+  const prior = []; for(let i=1;i<=30;i++){ const k = isoDate(new Date(d0.getTime() - i*864e5)); if(M[k]) prior.push(M[k]); }
+  /* Heart-rate input: sleeping HR (same-morning, Whoop-style). Resting HR only when sleeping HR has no history yet. */
+  const pick = key=>({key, base: prior.filter(e=>e.hrv>0 && e[key]>0)});
+  let use = pick("shr"); if(use.base.length < RDY_MIN && !(today && today.shr>0)) { const r = pick("rhr"); if(r.base.length > use.base.length) use = r; }
+  const K = use.key, base = use.base, lbl = K==="shr" ? "sleeping HR" : "resting HR";
+  if(!today || !(today.hrv>0) || !(today[K]>0)) return base.length>=RDY_MIN ? {missing:true, n:base.length, lbl} : {building:true, n:base.length, today, lbl};
+  if(base.length < RDY_MIN) return {building:true, n:base.length, today, lbl};
+  const H = base.map(e=>e.hrv), R = base.map(e=>e[K]);
+  const pH = pctRank(H, today.hrv), pR = pctRank(R, today[K]), sl = today.sleep>0 ? Math.min(100, today.sleep/7.5*100) : 60;
   const score = Math.max(1, Math.min(99, Math.round(0.5*pH + 0.3*(100-pR) + 0.2*sl)));
-  return {score, zone: score>=67 ? "g" : score>=34 ? "y" : "r", hrv:today.hrv, rhr:today.rhr, sleep:today.sleep, hrvMed:Math.round(median(H)), rhrMed:Math.round(median(R)), n:base.length};
+  return {score, zone: score>=67 ? "g" : score>=34 ? "y" : "r", hrv:today.hrv, rhr:today[K], sleep:today.sleep, hrvMed:Math.round(median(H)), rhrMed:Math.round(median(R)), n:base.length, lbl};
 }
 /* ---- Training load: Banister TRIMP = minutes × HRr × 0.64 × e^(1.92 × HRr), HRr = (avg − rest) / (max − rest) ---- */
 function hrMaxAll(){ let m = Number(STATE.settings.hrMax)||0; STATE.history.forEach(h=>{ [h.erg&&h.erg.maxHR, h.runLog&&Number(h.runLog.maxHR), h.run&&h.run.maxHR, h.hr&&h.hr.max].forEach(x=>{ if(x>m && x<230) m = x; }); }); return m>=150 ? m : 167; /* fallback: Drew's highest run max HR (Dec 2026) */ }
@@ -5119,7 +5127,7 @@ function renderReadyCard(){
   const R = readiness(isoDate(new Date())), L = loadSummary(), t = morningData()[isoDate(new Date())] || {};
   const dial = R.building || R.missing ? `<div class="rdyDial">${R.building ? `${R.n}/${RDY_MIN}` : "—"}</div>` : `<div class="rdyDial ${R.zone}">${R.score}</div>`;
   const t1 = R.building ? "Readiness: building your baseline" : R.missing ? "Readiness: paste this morning's numbers" : `Readiness ${R.zone==="g"?"green":R.zone==="y"?"yellow":"red"}`;
-  const t2 = R.building ? `${R.n} of ${RDY_MIN} mornings with HRV and resting HR. Run the morning shortcut each day.` : R.missing ? "Run the morning shortcut, then Paste from Watch / Health." : `HRV ${R.hrv} (usual ${R.hrvMed}) · resting HR ${R.rhr} (usual ${R.rhrMed})${R.sleep?` · ${R.sleep} h sleep`:''}`;
+  const t2 = R.building ? `${R.n} of ${RDY_MIN} mornings with HRV and ${R.lbl}. Run the morning shortcut each day.` : R.missing ? "Run the morning shortcut, then Paste from Watch / Health." : `HRV ${R.hrv} (usual ${R.hrvMed}) · ${R.lbl} ${R.rhr} (usual ${R.rhrMed})${R.sleep?` · ${R.sleep} h sleep`:''}`;
   return `<button class="rdyCard" onclick="goto('readiness')"><div class="rdyTop">${dial}<div style="flex:1;min-width:0"><div class="rdyT1">${t1}</div><div class="rdyT2">${t2}</div></div>${icn('chevRight')}</div>
     <div class="rdyStats"><div><b>${t.sleep||'—'}</b><span>sleep h</span></div><div><b>${t.hrv||'—'}</b><span>HRV</span></div><div><b>${L.today.load||0}${L.today.est?'*':''}</b><span>load today</span></div><div><b>${L.week}</b><span>load 7 d</span></div></div></button>`;
 }
@@ -5134,11 +5142,24 @@ function renderVo2(){
     ${mk.map(k=>`${new Date(k+'-15T12:00:00').toLocaleString('en-US',{month:'short'})} <b class="num">${(months[k].reduce((x,y)=>x+y,0)/months[k].length).toFixed(1)}</b>`).join(' · ')}<br>
     <span style="color:var(--faint)">The Watch's estimate from outdoor walks and runs. Watch the trend over months, not single readings.</span></div>`;
 }
+function trimpOf(min, hr){ const rs = hrRest(), mx = hrMaxAll(), x = Math.max(0, Math.min(1, (hr-rs)/(mx-rs))); return Math.round(min * x * 0.64 * Math.exp(1.92*x)); }
+function howItWorks(){
+  const rs = Math.round(hrRest()), mx = hrMaxAll(), z2 = z2Cap(), z4 = z4Floor();
+  const easy = trimpOf(60, z2-10), hard = trimpOf(25, z4-5), lift = trimpOf(45, Math.round(rs + 0.45*(mx-rs)));
+  const P = t=>`<p style="margin:0 0 10px">${t}</p>`;
+  return P(`<b>Readiness (1–99)</b> compares this morning with your own last 30 mornings: HRV rank 50%, sleeping heart rate rank 30% (lower is better), and sleep against 7.5 h 20%. Sleeping heart rate is your average heart rate while asleep last night, so it reacts the same morning; resting HR stands in only until sleeping HR has history. Green 67+, yellow 34–66, red under 34. A red day moves intervals to Zone 2 and drops lifts a tier. It needs ${RDY_MIN} mornings before it scores.`)
+  + P(`<b>Load: what it measures.</b> How much work your heart did in training, counting both how long and how hard. It uses Banister's training impulse (TRIMP), a sports-science formula from the 1970s–90s: each minute is scored by where your heart rate sat between resting (${rs}) and max (${mx}), and the weighting rises steeply, so one minute near max counts about four times a minute at an easy pace.`)
+  + P(`<b>What the numbers look like for you</b> (from your own resting and max heart rate): 60 min easy at about ${z2-10} bpm ≈ <b>${easy}</b> · 25 min of intervals averaging about ${z4-5} bpm ≈ <b>${hard}</b> · a 45-min lift without heart rate ≈ <b>${lift}*</b>. So 25 hard minutes carry about ${Math.round(hard/Math.max(1,easy)*100)}% of an easy hour's load in under half the time: load counts total stress, not minutes.`)
+  + P(`<b>Daily and 7-day load.</b> Sessions add up; there's no cap like Whoop's 0–21. A typical week for you will settle into its own range after a few weeks; the number matters against your own history, not anyone else's.`)
+  + P(`<b>The ratio (last 7 days vs your 28-day weekly average).</b> 0.8–1.3: steady building. Over 1.5: this week jumped well past what you're used to; that's when niggles, poor sleep and flat sessions tend to follow, so keep the next few days easy. Under 0.8: a light week, fine as a planned deload, a warning sign if it wasn't planned. It appears after 3 weeks of logs. Treat it as a nudge: the research behind ratio thresholds is debated, and your own pattern beats any fixed line.`)
+  + P(`<b>Estimates (*).</b> A session without heart rate is counted at a typical effort for its type (lifts about 45% of the way from resting to max). Paste a lift's heart rate from the Watch afterwards and the estimate is replaced with the real number. Max heart rate can be set in Settings → Training.`)
+  + `<p style="margin:0">Same ideas as Whoop's recovery and strain, different maths: the scores won't match Whoop's, and the Watch measures HRV as SDNN where Whoop uses RMSSD.</p>`;
+}
 function renderReadiness(){
   const M = morningData(), L = loadSummary(), now = new Date();
   let rows = "";
   for(let i=0;i<14;i++){ const d = new Date(now.getTime()-i*864e5), k = isoDate(d), e = M[k] || {}, R = readiness(k), dl = dayLoad(k);
-    rows += `<tr><td>${i===0?'Today':fmtShort(d)}</td><td>${R.score?`<span class="dot ${R.zone}"></span>${R.score}`:'—'}</td><td>${e.hrv||'—'}</td><td>${e.rhr||'—'}</td><td>${e.sleep||'—'}</td><td>${e.drinks?(e.drinks>=3?'3+':e.drinks):''}</td><td>${dl.load?dl.load+(dl.est?'*':''):''}</td></tr>`; }
+    rows += `<tr><td>${i===0?'Today':fmtShort(d)}</td><td>${R.score?`<span class="dot ${R.zone}"></span>${R.score}`:'—'}</td><td>${e.hrv||'—'}</td><td>${e.shr||'—'}</td><td>${e.sleep||'—'}</td><td>${(STATE.settings.vo2||{})[k]||''}</td><td>${dl.load?dl.load+(dl.est?'*':''):''}</td></tr>`; }
   return `<button class="back" onclick="goto('dashboard')">${icn('chevLeft')} Back</button>
     <div style="font-size:22px;font-weight:800;margin-bottom:12px">Readiness and load</div>
     ${renderReadyCard().replace(`onclick="goto('readiness')"`,'')}
@@ -5146,9 +5167,9 @@ function renderReadiness(){
     <div class="statline">Last 7 days: <b>${L.week}</b> · 7-day vs 28-day ratio: <b class="${L.ratio!=null&&(L.ratio>1.5||L.ratio<0.8)?'warn':'ok'}">${ratioTxt(L.ratio)}</b><br><span style="color:var(--faint)">* includes an estimate: a session with no heart rate is counted at a typical effort for its type. Paste lift heart rate from the Watch to make it real.</span></div>
     ${renderVo2()}
     <div class="sectionLabel">Last 14 days</div>
-    <div class="tblWrap" style="padding:4px 8px"><table class="rdyTbl"><tr><th>Day</th><th>Ready</th><th>HRV</th><th>RHR</th><th>Sleep</th><th>Drinks</th><th>Load</th></tr>${rows}</table></div>
+    <div class="tblWrap" style="padding:4px 8px"><table class="rdyTbl"><tr><th>Day</th><th>Ready</th><th>HRV</th><th>Sleep HR</th><th>Sleep</th><th>VO2</th><th>Load</th></tr>${rows}</table></div>
     <div class="sectionLabel">How it works</div>
-    <div class="optCard"><div class="t2" style="line-height:1.6"><b>Readiness (1–99)</b> compares this morning with your own last 30 mornings: HRV rank 50%, resting HR rank 30% (lower is better), sleep against 7.5 h 20%. Green 67+, yellow 34–66, red under 34. A red day moves intervals to Zone 2 and drops lifts a tier. It needs ${RDY_MIN} mornings before it scores.<br><b>Load</b> is Banister's TRIMP: minutes × how high your heart rate sat between resting (${Math.round(hrRest())}) and max (${hrMaxAll()}), weighted so hard minutes count more. Ratio over 1.5 means this week jumped well past your recent normal.<br>Same ideas as Whoop's recovery and strain, different maths: the scores won't match Whoop's, and the Watch's HRV (SDNN) reads differently from Whoop's (RMSSD).</div></div>`;
+    <div class="optCard"><div class="t2" style="line-height:1.6">${howItWorks()}</div></div>`;
 }
 function watchFromUrl(){
   try{
