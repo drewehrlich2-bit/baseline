@@ -317,12 +317,12 @@
   .rdyDial{width:54px; height:54px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:19px; font-weight:800; flex-shrink:0; border:3px solid var(--border2); color:var(--soft); font-variant-numeric:tabular-nums;}
   .rdyDial.g{border-color:var(--green-bright); color:var(--green-bright);} .rdyDial.y{border-color:var(--gold); color:var(--gold);} .rdyDial.r{border-color:var(--red-text); color:var(--red-text);}
   .rdyT1{font-size:14px; font-weight:700;} .rdyT2{font-size:12px; color:var(--dim); margin-top:2px; line-height:1.45;}
-  .rdyStats{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin-top:10px;}
+  .rdyStats{display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:5px; margin-top:10px;}
   .rdyStats div{background:var(--sunken); border:1px solid var(--border); border-radius:10px; padding:6px 4px; text-align:center;}
   .rdyStats b{display:block; font-size:14px; font-variant-numeric:tabular-nums;} .rdyStats span{font-size:10px; color:var(--dim);}
-  .rdyTbl{width:100%; border-collapse:collapse; font-size:12px; font-variant-numeric:tabular-nums;}
+  .rdyTbl{width:100%; border-collapse:collapse; font-size:11.5px; font-variant-numeric:tabular-nums;}
   .rdyTbl th{font-size:10px; text-transform:uppercase; letter-spacing:.05em; color:var(--faint); text-align:right; font-weight:600; padding:4px 3px;}
-  .rdyTbl td{padding:6px 3px; border-top:1px solid var(--border); text-align:right;} .rdyTbl td:first-child, .rdyTbl th:first-child{text-align:left;}
+  .rdyTbl td{padding:6px 2px; border-top:1px solid var(--border); text-align:right;} .rdyTbl td:first-child, .rdyTbl th:first-child{text-align:left;}
   .dot{display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:4px;} .dot.g{background:var(--green-bright);} .dot.y{background:var(--gold);} .dot.r{background:var(--red-text);}
 </style>
 <style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);}</style>
@@ -4975,17 +4975,18 @@ function listHealthParse(text){
   if(HVd.length===HV.length && HV.length){ nights.forEach(n=>{ if(!n.start) return; const v = HV.filter((x,i)=>HVd[i] && HVd[i]>=n.start-3600e3 && HVd[i]<=n.end+3600e3); if(v.length) n.hrv = Math.round(avg(v)); }); }
   /* Resting HR: one value per calendar day, newest reading wins */
   /* Sleeping heart rate: average of heart-rate readings inside each night's sleep window */
-  const SH = nums("hr").filter(x=>x>=30 && x<=150), SHd = dates("hrstarts");
-  if(sec.stages && SH.length && SHd.length===SH.length){ nights.forEach(n=>{ if(!n.start) return; const v = SH.filter((x,i)=>SHd[i] && SHd[i]>=n.start+15*60e3 && SHd[i]<=n.end); if(v.length>=3) n.shr = Math.round(avg(v)); }); }
+  let SH = nums("hr"), SHd = dates("hrstarts");
+  if(SH.length===SHd.length){ const pr = SH.map((x,i)=>[SHd[i],x]).filter(q=>q[0] && q[1]>=30 && q[1]<=150).sort((a,b)=>a[0]-b[0]); SH = pr.map(q=>q[1]); SHd = pr.map(q=>q[0]); }
+  if(sec.stages && SH.length && SHd.length===SH.length){ nights.forEach(n=>{ if(!n.start) return; const v = SH.filter((x,i)=>SHd[i] && SHd[i]>=n.start+15*60e3 && SHd[i]<=n.end); if(v.length>=3){ n.shr = Math.round(avg(v)); let lo = Infinity; for(let j=0;j+2<v.length;j++){ const m3 = [v[j],v[j+1],v[j+2]].sort((a,b)=>a-b)[1]; if(m3<lo) lo = m3; } n.low = Math.round(lo); /* rolling median of 3: a single glitch never sets the low */ } }); }
   const rhrBy = {}; if(RVd.length===RV.length && RV.length){ RV.forEach((v,i)=>{ const t = RVd[i]; if(!t) return; const k = isoDate(new Date(t)); if(!rhrBy[k] || t > rhrBy[k].t) rhrBy[k] = {t, v}; });
     Object.keys(rhrBy).forEach(k=>{ let n = nights.find(x=>x.date===k); if(!n){ n = {date:k}; nights.push(n); } n.rhr = Math.round(rhrBy[k].v); }); }
   const todayN = nights.find(x=>x.date===isoDate(new Date()));
   const dated = HVd.length===HV.length && HV.length>0, rDated = RVd.length===RV.length && RV.length>0;
   const lnN = nights.filter(x=>x.start && x.end > now - 20*3600e3).pop();
-  const shrOut = lnN && lnN.shr ? lnN.shr : null;
+  const shrOut = lnN && lnN.shr ? lnN.shr : null, lowOut = lnN && lnN.low ? lnN.low : null;
   const hrvOut = dated ? (lnN && lnN.hrv ? lnN.hrv : null) : (hrvA.length ? Math.round(avg(hrvA)) : null);
   const rhrOut = rDated ? (todayN && todayN.rhr ? todayN.rhr : (rhr ? Math.round(rhr) : null)) : (rhr ? Math.round(rhr) : null);
-  return {type: isNight ? "night" : null, vo2, nights: nights.filter(x=>x.start || x.rhr).length>1 && nights.some(x=>x.start && x.end < now - 20*3600e3) ? nights : null, sleep: sleep===0 ? null : sleep, noSleep: sleep===0, hrv: hrvOut, rhr: rhrOut, shr: shrOut,
+  return {type: isNight ? "night" : null, vo2, nights: nights.filter(x=>x.start || x.rhr).length>1 && nights.some(x=>x.start && x.end < now - 20*3600e3) ? nights : null, sleep: sleep===0 ? null : sleep, noSleep: sleep===0, hrv: hrvOut, rhr: rhrOut, shr: shrOut, low: lowOut,
     avg: !isNight && H.length ? Math.round(avg(H)) : null, max: !isNight && H.length ? Math.max(...H) : null, min:null, mi:null, m:null, date:isoDate(new Date())};
 }
 function watchParse(text){
@@ -5055,14 +5056,14 @@ function morningApply(w){
   vo2Merge(w.vo2);
   if(w.nights && w.nights.length>1){
     const m = {...morningData()}; let n = 0;
-    w.nights.forEach(x=>{ const o = {}; if(x.sleep) o.sleep = x.sleep; if(x.hrv) o.hrv = x.hrv; if(x.rhr) o.rhr = x.rhr; if(x.shr) o.shr = x.shr; if(Object.keys(o).length){ m[x.date] = {...(m[x.date]||{}), ...o}; n++; } });
+    w.nights.forEach(x=>{ const o = {}; if(x.sleep) o.sleep = x.sleep; if(x.hrv) o.hrv = x.hrv; if(x.rhr) o.rhr = x.rhr; if(x.shr) o.shr = x.shr; if(x.low) o.low = x.low; if(Object.keys(o).length){ m[x.date] = {...(m[x.date]||{}), ...o}; n++; } });
     const t = w.nights.find(x=>x.date===isoDate(new Date()));
     if(t && t.sleep){ const nn = lastNight(); nn.sleepId = sleepIdFor(t.sleep, (m[isoDate(new Date(Date.now()-864e5))]||{}).sleep); lsSet(LS_NIGHT, nn); }
     saveSettings({...STATE.settings, morning:m}, `${n} night${n===1?'':'s'} filled in from Health`).then(()=>goto("dashboard"));
     return;
   }
   const iso = isoDate(new Date()), obj = {};
-  if(w.sleep) obj.sleep = w.sleep; if(w.rhr) obj.rhr = Math.round(w.rhr); if(w.hrv) obj.hrv = Math.round(w.hrv); if(w.shr) obj.shr = w.shr;
+  if(w.sleep) obj.sleep = w.sleep; if(w.rhr) obj.rhr = Math.round(w.rhr); if(w.hrv) obj.hrv = Math.round(w.hrv); if(w.shr) obj.shr = w.shr; if(w.low) obj.low = w.low;
   if(!Object.keys(obj).length && w.vo2 && w.vo2.length){ saveSettings({...STATE.settings}, `Cardio Fitness saved (${w.vo2.length} reading${w.vo2.length===1?'':'s'})`).then(()=>goto("dashboard")); return; }
   if(!Object.keys(obj).length){ showToast(w.noSleep ? "No sleep from last night in Health. Wear the Watch to bed." : "No sleep or heart-rate numbers in the paste.", true); return; }
   if(obj.sleep){ const y = isoDate(new Date(Date.now()-864e5)), prev = (morningData()[y]||{}).sleep; const n = lastNight(); n.sleepId = sleepIdFor(obj.sleep, prev); lsSet(LS_NIGHT, n); }
@@ -5129,7 +5130,18 @@ function renderReadyCard(){
   const t1 = R.building ? "Readiness: building your baseline" : R.missing ? "Readiness: paste this morning's numbers" : `Readiness ${R.zone==="g"?"green":R.zone==="y"?"yellow":"red"}`;
   const t2 = R.building ? `${R.n} of ${RDY_MIN} mornings with HRV and ${R.lbl}. Run the morning shortcut each day.` : R.missing ? "Run the morning shortcut, then Paste from Watch / Health." : `HRV ${R.hrv} (usual ${R.hrvMed}) · ${R.lbl} ${R.rhr} (usual ${R.rhrMed})${R.sleep?` · ${R.sleep} h sleep`:''}`;
   return `<button class="rdyCard" onclick="goto('readiness')"><div class="rdyTop">${dial}<div style="flex:1;min-width:0"><div class="rdyT1">${t1}</div><div class="rdyT2">${t2}</div></div>${icn('chevRight')}</div>
-    <div class="rdyStats"><div><b>${t.sleep||'—'}</b><span>sleep h</span></div><div><b>${t.hrv||'—'}</b><span>HRV</span></div><div><b>${L.today.load||0}${L.today.est?'*':''}</b><span>load today</span></div><div><b>${L.week}</b><span>load 7 d</span></div></div></button>`;
+    <div class="rdyStats"><div><b>${t.sleep||'—'}</b><span>sleep h</span></div><div><b>${t.hrv||'—'}</b><span>HRV</span></div><div><b>${t.low||'—'}</b><span>low HR</span></div><div><b>${L.today.load||0}${L.today.est?'*':''}</b><span>load today</span></div><div><b>${L.week}</b><span>load 7 d</span></div></div></button>`;
+}
+function renderLowHR(){
+  const M = morningData(), now = Date.now(), cut = isoDate(new Date(now-30*864e5));
+  const all = Object.keys(M).filter(k=>M[k].low>0).sort(); if(!all.length) return `<div class="sectionLabel">Lowest heart rate overnight</div><div class="statline">No readings yet. Add the hr lines to Baseline morning and run it after a night with the Watch.</div>`;
+  const last = all[all.length-1], best = all.filter(k=>k>=cut).reduce((b,k)=>!b || M[k].low<=M[b].low ? k : b, null);
+  const wk = {}; all.forEach(k=>{ const w = isoDate(weekStartMon(parseISO(k))); (wk[w] = wk[w]||[]).push(M[k].low); });
+  const ws = Object.keys(wk).sort().slice(-8);
+  return `<div class="sectionLabel">Lowest heart rate overnight</div>
+    <div class="statline">Last night <b class="num">${M[last].low}</b> (${fmtShort(parseISO(last))})${best?` · 30-day best <b class="num ok">${M[best].low}</b> on ${fmtShort(parseISO(best))}`:''}<br>
+    Weekly average: ${ws.map(w=>`${fmtShort(parseISO(w))} <b class="num">${Math.round(wk[w].reduce((a,b)=>a+b,0)/wk[w].length)}</b>`).join(' · ')}<br>
+    <span style="color:var(--faint)">The low point of your heart rate while asleep, read 3 readings at a time so a single glitch never counts. Fitness lowers it over months; alcohol, late meals, heat and hard days raise it night to night. Watch the weekly average.</span></div>`;
 }
 function renderVo2(){
   const L = vo2Latest(); if(!L) return `<div class="sectionLabel">Cardio Fitness (VO2 max)</div><div class="statline">No readings yet. The Watch estimates it from outdoor walks and runs; add the vo2 lines to Baseline morning and run the backfill.</div>`;
@@ -5159,15 +5171,16 @@ function renderReadiness(){
   const M = morningData(), L = loadSummary(), now = new Date();
   let rows = "";
   for(let i=0;i<14;i++){ const d = new Date(now.getTime()-i*864e5), k = isoDate(d), e = M[k] || {}, R = readiness(k), dl = dayLoad(k);
-    rows += `<tr><td>${i===0?'Today':fmtShort(d)}</td><td>${R.score?`<span class="dot ${R.zone}"></span>${R.score}`:'—'}</td><td>${e.hrv||'—'}</td><td>${e.shr||'—'}</td><td>${e.sleep||'—'}</td><td>${(STATE.settings.vo2||{})[k]||''}</td><td>${dl.load?dl.load+(dl.est?'*':''):''}</td></tr>`; }
+    rows += `<tr><td${i===0?' style="font-weight:700"':''}>${d.getMonth()+1}/${d.getDate()}</td><td>${R.score?`<span class="dot ${R.zone}"></span>${R.score}`:'—'}</td><td>${e.hrv||'—'}</td><td>${e.shr||'—'}</td><td>${e.low||'—'}</td><td>${e.sleep||'—'}</td><td>${(STATE.settings.vo2||{})[k]||''}</td><td>${dl.load?dl.load+(dl.est?'*':''):''}</td></tr>`; }
   return `<button class="back" onclick="goto('dashboard')">${icn('chevLeft')} Back</button>
     <div style="font-size:22px;font-weight:800;margin-bottom:12px">Readiness and load</div>
     ${renderReadyCard().replace(`onclick="goto('readiness')"`,'')}
     <div class="sectionLabel">Training load</div>
     <div class="statline">Last 7 days: <b>${L.week}</b> · 7-day vs 28-day ratio: <b class="${L.ratio!=null&&(L.ratio>1.5||L.ratio<0.8)?'warn':'ok'}">${ratioTxt(L.ratio)}</b><br><span style="color:var(--faint)">* includes an estimate: a session with no heart rate is counted at a typical effort for its type. Paste lift heart rate from the Watch to make it real.</span></div>
+    ${renderLowHR()}
     ${renderVo2()}
     <div class="sectionLabel">Last 14 days</div>
-    <div class="tblWrap" style="padding:4px 8px"><table class="rdyTbl"><tr><th>Day</th><th>Ready</th><th>HRV</th><th>Sleep HR</th><th>Sleep</th><th>VO2</th><th>Load</th></tr>${rows}</table></div>
+    <div class="tblWrap" style="padding:4px 8px"><table class="rdyTbl"><tr><th>Day</th><th>Ready</th><th>HRV</th><th>Sl HR</th><th>Low</th><th>Sleep</th><th>VO2</th><th>Load</th></tr>${rows}</table></div>
     <div class="sectionLabel">How it works</div>
     <div class="optCard"><div class="t2" style="line-height:1.6">${howItWorks()}</div></div>`;
 }
