@@ -1,5 +1,5 @@
 /* Baseline offline worker. Bump VERSION with every upload so phones pick up the new files. */
-const VERSION = "baseline-2026-12-21b";
+const VERSION = "baseline-2026-12-22a";
 const FILES = ["./", "./index.html", "./firebase-sdk.js", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
 
 self.addEventListener("install", e=>{

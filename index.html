@@ -323,6 +323,12 @@
   .rdyTbl{width:100%; border-collapse:collapse; font-size:11.5px; font-variant-numeric:tabular-nums;}
   .rdyTbl th{font-size:10px; text-transform:uppercase; letter-spacing:.05em; color:var(--faint); text-align:right; font-weight:600; padding:4px 3px;}
   .rdyTbl td{padding:6px 2px; border-top:1px solid var(--border); text-align:right;} .rdyTbl td:first-child, .rdyTbl th:first-child{text-align:left;}
+  .ergTgtCard{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin:10px 0 4px;}
+  .ergTgtCard div{background:rgba(0,0,0,.25); border:1px solid rgba(94,234,212,.25); border-radius:10px; padding:7px 9px;}
+  .ergTgtCard b{display:block; font-size:16px; color:#fff; font-variant-numeric:tabular-nums;} .ergTgtCard span{font-size:11px; color:#99F6E4;}
+  .repCheck{font-size:13px; font-weight:700; margin-top:6px;} .repCheck.ok{color:var(--green-bright);} .repCheck.slow{color:var(--orange-bright);} .repCheck.fast{color:#7DD3FC;}
+  .ergRepTgt{font-size:15px; color:#CCFBF1; margin-top:6px; font-weight:700;}
+  .pasteTop{border-color:var(--red); background:#2A1216;}
   .dot{display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:4px;} .dot.g{background:var(--green-bright);} .dot.y{background:var(--gold);} .dot.r{background:var(--red-text);}
 </style>
 <style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);}</style>
@@ -1927,6 +1933,7 @@ function pickExerciseFor(muscle){
 }
 function oneMoreCard(){
   const a = STATE.activeSession; if(!a || !(LIFTS.includes(a.sessionType) || a.sessionType==="Micro")) return "";
+  if(a.parts && a.parts.some(k=>TRAVEL_KEYS.includes(k))) return "";
   const behind = behindList();
   if(!behind.length) return `<div class="oneMore"><div class="omHead">One more exercise?</div><div class="omWhy">Every muscle is at its target for this week, including last week's carryover. You're done.</div></div>`;
   const picks = []; for(const x of behind){ const ex = pickExerciseFor(x.m.k); if(ex) picks.push({...x, ex}); if(picks.length===3) break; }
@@ -2137,7 +2144,7 @@ function enterWorkout(s){
   if(s==="Run"){ STATE.runStd = null; goto("runStd"); return; }
   if(s==="Interval" && STATE.selectedIntPlace!=="home"){ goto(halfOn() ? "half" : "runLib"); return; }
   const tier = s==="Micro" ? "Emergency" : LIFTS.includes(s) ? (STATE.selectedTier || "Full") : null;
-  const place = s==="Micro" || tier==="Emergency" ? "home" : LIFTS.includes(s) ? STATE.selectedPlace : s==="Interval" ? STATE.selectedIntPlace : null;
+  const place = s==="Micro" || tier==="Emergency" ? "home" : LIFTS.includes(s) ? (travelOn() ? "home" : STATE.selectedPlace) : s==="Interval" ? STATE.selectedIntPlace : null;
   STATE.activeSession = {sessionType:s, tier, place, date:isoDate(STATE.today), past: !!STATE.past};
   if(STATE._partsOK && LIFTS.includes(s)){ STATE.activeSession.parts = STATE._partsOK; } STATE._partsOK = null; STATE.partsSel = null;
   STATE.draftKey = draftKeyFor(STATE.activeSession);
@@ -2449,12 +2456,13 @@ function renderDashboard(){
     return `<button class="rowCard" onclick="pickManual('${s}')"><div class="icon" style="background:${m.color}22;color:${m.color}">${icn(m.icon)}</div><div class="txt"><div class="t1">${m.label}${s===next?' <span style="color:var(--faint);font-weight:500">· next lift</span>':''}</div><div class="t2">${subFor(s)}</div></div><div class="chev">${icn('chevRight')}</div></button>`; }).join("");
   return `
     ${STATE.syncNote ? `<div class="callout gold">${icn('alert')}<div class="t">${esc(STATE.syncNote)}</div></div>` : ""}
-    ${renderPwaBanner()}${ergRecoverHTML()}${renderDraftBanner()}
+    ${renderPwaBanner()}${ergRecoverHTML()}${renderDraftBanner()}${renderPasteTop()}
     <div class="sectionLabel" style="margin-top:0">This week · Mon–Sun</div>
     <div class="weekgrid">${cells.join("")}</div>
     ${renderNightStrip()}
     <div class="sectionLabel">Start a session</div>
-    <div class="nextChip" style="margin-bottom:8px">${homeOnly() ? `Lift day suggestion: <b>${esc(partsLabel(partsSuggest()))}</b> (trained longest ago; you choose)` : `Next in the rotation: <b>Lift ${next}</b>`}${two?' · 2-lift weeks':''}</div>
+    ${renderTravelStrip()}
+    <div class="nextChip" style="margin-bottom:8px">${travelOn() ? `Travel suggestion: <b>${esc(partsLabel(partsSuggest()))}</b> (the side of the week furthest behind; you choose)` : homeOnly() ? `Lift day suggestion: <b>${esc(partsLabel(partsSuggest()))}</b> (trained longest ago; you choose)` : `Next in the rotation: <b>Lift ${next}</b>`}${two?' · 2-lift weeks':''}</div>
     ${rows}
     <button class="rowCard" onclick="goto('ergHome')"><div class="icon" style="background:#14B8A622;color:#14B8A6">${icn('wave')}</div><div class="txt"><div class="t1">Row</div><div class="t2">WaterRower · ${ergPerWeek()} a week · intervals or steady</div></div><div class="chev">${icn('chevRight')}</div></button>
     <button class="rowCard" onclick="watchPaste()"><div class="icon" style="background:#F8717122;color:#F87171">${icn('heart')}</div><div class="txt"><div class="t1">Paste from Watch / Health</div><div class="t2">After a Baseline shortcut runs: last night, a run, a row or a lift's heart rate</div></div><div class="chev">${icn('chevRight')}</div></button>
@@ -2601,13 +2609,15 @@ function renderWorkout(){
     <div class="inField" style="margin-bottom:14px"><label for="pastMin">How long it took (min, optional)</label><input id="pastMin" inputmode="numeric" placeholder="50" value="${esc(STATE.activeSession.pastMin||'')}" oninput="updatePastMin(this.value)"></div>`; }
   if((LIFTS.includes(s) || s==="Micro") && tier){
     const list = exercisesFor(s, tier, place);
-    const notes = (s==="Micro" || tier==="Emergency") ? microNote() : (home && tier!=="Emergency" ? TIER_NOTES_HOME : TIER_NOTES)[tier];
-    const warm = (home && tier!=="Emergency" ? WARMUPS_HOME : WARMUPS)[tier];
+    const isTravel = !!(STATE.activeSession.parts && STATE.activeSession.parts.some(k=>TRAVEL_KEYS.includes(k)));
+    const notes = isTravel ? (tier==="Full" ? "Travel: run the six exercises as a circuit, 3 rounds, 60–90 s between rounds. Every set 1–2 reps short of failure. About 25 min." : "Travel, short: the first two exercises only, 3 rounds. About 12 min.")
+      : (s==="Micro" || tier==="Emergency") ? microNote() : (home && tier!=="Emergency" ? TIER_NOTES_HOME : TIER_NOTES)[tier];
+    const warm = isTravel ? "3–5 min: brisk marching or stairs, 10 bodyweight squats, 10 arm circles each way, 10 glute bridges. Then the first round at an easier pace." : (home && tier!=="Emergency" ? WARMUPS_HOME : WARMUPS)[tier];
     b += `<div class="wkClock" id="wkClock"></div>`;
     b += EFFORT_CALLOUT;
     b += `<div class="optCard"><div class="t1" style="font-size:10px;text-transform:uppercase;letter-spacing:0.06em;color:var(--dim);margin-bottom:4px">${s==="Micro"?"Micro session":tier}</div><div class="t2">${notes}</div></div>`;
     b += `<div class="optCard"><div class="t1" style="font-size:10px;text-transform:uppercase;letter-spacing:0.06em;color:var(--dim);margin-bottom:4px">Warm-up</div><div class="t2">${warm}</div>
-      ${tier!=="Emergency" ? `<div class="inField" style="margin-top:10px"><label for="wz2">${home?"Peloton":"Elliptical"} minutes at HR under 142 (counts toward Zone 2)</label><input id="wz2" inputmode="decimal" placeholder="min" value="${esc(STATE.runLog.warmupZ2||'')}" oninput="updateRun('warmupZ2',this.value)"></div>` : ""}</div>`;
+      ${tier!=="Emergency" ? `<div class="inField" style="margin-top:10px"><label for="wz2">${isTravel?"Warm-up":home?"Peloton":"Elliptical"} minutes at HR under 142 (counts toward Zone 2)</label><input id="wz2" inputmode="decimal" placeholder="min" value="${esc(STATE.runLog.warmupZ2||'')}" oninput="updateRun('warmupZ2',this.value)"></div>` : ""}</div>`;
     if(tier!=="Emergency" && home){
       b += `<div style="font-size:11px;color:var(--faint);margin:0 0 12px">Home loads are fixed, so home sessions always use the rep ranges on the cards; the strength month applies to gym sessions. Progression at home: reps first, then a slower lowering.</div>`;
     } else if(tier!=="Emergency"){
@@ -2622,7 +2632,7 @@ function renderWorkout(){
     b += `<button class="ghostBtn" style="margin:2px 0 14px" onclick="openSheet('add')">+ Add an exercise</button>`;
     if(tier==="Full"){
       const core = getCoreForSession(s, STATE.today, home);
-      if(core.length) b += `<div class="sectionLabel">Core · this week's rotation</div>` + core.map(coreCard).join("");
+      if(core.length && !isTravel) b += `<div class="sectionLabel">Core · this week's rotation</div>` + core.map(coreCard).join("");
     }
     b += `<div style="font-size:11px;color:var(--faint);margin:4px 0 14px">Leave reps blank and every prescribed set is counted. Fill any reps and only the sets with reps count. Set 2 weight blank = same as set 1.</div>`;
     b += COOLDOWN_CALLOUT;
@@ -3009,11 +3019,61 @@ function HOME_EXTRA_POOL(){ return {}; }
   /* Packages train each muscle once or twice a week at 3–4 sets; set the per-session dose to match. */
 })();
 const PART_KEYS = Object.keys(PARTS);
+/* ---- Travel mode: two hotel-room sessions, no equipment. Loop bands optional, the travel bag an option, never assumed. ---- */
+const TRAVEL_KEYS = ["travelA","travelB"];
+(()=>{
+  const T = (o)=>({warmups:"—", pattern:"press", bw:true, subs:[], ...o});
+  const yt = {name:"Prone Y-T-W Raise", note:"Face down on the floor, arms overhead in a Y, thumbs up. Lift the arms 2 s, lower. Then out to a T, then elbows bent in a W. 8 of each."};
+  const A = [
+    T({id:"tv-pushup", name:"Push-up, feet on the bed", tag:"Chest · triceps", target:`Bodyweight · 8–25 · ${RIR}`, note:"Feet on the bed, hands on the floor just wider than the shoulders. 3 s down, chest to an inch off the floor. Too easy: hands on two chairs or books for a deficit. Too hard: feet on the floor.", credits:{chest:1, triceps:.5, front:.5},
+      subs:[{name:"Archer Push-up", note:"Wide hands; lower toward one hand, keeping the other arm straight. Alternate sides."}]}),
+    T({id:"tv-invrow", name:"Inverted Row under a table", pattern:"pull", tag:"Back · biceps", target:`Bodyweight · 6–20 · ${RIR}`, note:"Test the table first: it must hold your weight without tipping. Lie underneath, grip the edge, heels on the floor, body straight. Pull your chest to the edge, squeeze 1 s, 3 s down. Easier: bend the knees.", credits:{back:1, biceps:.5, rear:.5},
+      subs:[{name:"Bag Row", note:"Fill your bag with water bottles or clothes. Hinge to about 45°, flat back, row it to the hips, squeeze 1 s, 3 s down. One arm at a time if it's light."}, yt]}),
+    T({id:"tv-bss", name:"Bulgarian Split Squat off the bed", pattern:"squat", tag:"Quads · glutes", target:`Bodyweight · 10–20 each leg · ${RIR}`, note:"Back foot on the bed, front foot far enough forward that the knee tracks over the toes. 3 s down until the back knee nearly touches, drive up through the front heel.", credits:{quads:1, hams:.5}}),
+    T({id:"tv-bridge", name:"Single-Leg Hip Bridge, loop band", pattern:"hinge", tag:"Glutes · hamstrings", target:`Bodyweight · 10–20 each leg · ${RIR}`, note:"Loop band just above the knees, push the knees out against it. One foot flat, the other leg straight up. Drive the hips up, squeeze 2 s at the top. No band: same, without it.", credits:{hams:1}}),
+    T({id:"tv-pike", name:"Pike Push-up", tag:"Shoulders · triceps", target:`Bodyweight · 6–15 · ${RIR}`, note:"Hips high in an upside-down V, hands shoulder-width. Lower the top of the head toward the floor between the hands, press back up. Harder: feet on the bed.", credits:{front:1, side:.5, triceps:.5}}),
+    T({id:"tv-pullapart", name:"Loop-Band Pull-Apart", pattern:"raise", tag:"Rear delts · upper back", target:`Loop band · 15–30 · ${RIR}`, note:"Loop band around both wrists, arms straight out in front at shoulder height. Pull the hands apart until the band touches the chest, squeeze the shoulder blades 1 s, return slowly.", credits:{rear:1, back:.5}, subs:[yt]}),
+  ];
+  const B = [
+    T({id:"tv-splitsquat", name:"Split Squat, 3 s down", pattern:"squat", tag:"Quads · glutes", target:`Bodyweight · 10–20 each leg · ${RIR}`, note:"Long stance, torso upright. Lower over 3 s until the back knee nearly touches, pause 1 s, stand. Harder: front foot on a book or step.", credits:{quads:1, hams:.5}}),
+    T({id:"tv-slrdl", name:"Single-Leg RDL, pause at the bottom", pattern:"hinge", tag:"Hamstrings · glutes", target:`Bodyweight · 8–15 each leg · ${RIR}`, note:"Soft standing knee, hinge forward as the free leg goes back, flat back, hips square. Pause 1 s at the bottom with the hamstring stretched, 3 s down. Touch a wall for balance if needed.", credits:{hams:1},
+      subs:[{name:"Single-Leg RDL holding your bag", note:"Same movement with the filled bag in the hand opposite the standing leg."}]}),
+    T({id:"tv-towelcurl", name:"Towel Leg Curl", pattern:"curl", tag:"Hamstrings", target:`Bodyweight · 8–15 · ${RIR}`, note:"Hard floor only. Lie on your back, heels on a towel, lift the hips into a bridge. Slide the heels away until the legs are nearly straight, then pull them back in, hips up the whole time. Carpet: single-leg bridge march instead.", credits:{hams:1}}),
+    T({id:"tv-latwalk", name:"Banded Lateral Walk + Abduction", pattern:"raise", tag:"Glutes · hip abductors", target:`Loop band · 15–25 steps each way, then 15–20 abductions · ${RIR}`, note:"Loop band around the ankles, half squat, step sideways without letting the feet snap together. Then lie on your side and raise the top leg against the band, 1 s at the top.", credits:{abductors:1}}),
+    T({id:"tv-calf", name:"Single-Leg Calf Raise off a step", pattern:"calf", tag:"Calves", target:`Bodyweight · 12–25 each leg · ${RIR}`, note:"Ball of the foot on a step or the bathtub edge, hold something for balance. Full stretch at the bottom with a 1 s pause, all the way up.", credits:{calves:1}}),
+    T({id:"tv-core", name:"Plank + Hollow Hold", pattern:"core", tag:"Core", target:"Plank 30–60 s, then hollow hold 20–40 s", note:"Plank on the forearms, glutes and abs tight, no sagging. Then on your back, lower back pressed into the floor, arms overhead and legs straight, both lifted a few inches.", credits:{lowback:.5}}),
+  ];
+  PARTS.travelA = {label:"Travel A · full body", muscle:"chest", list:A, travel:true};
+  PARTS.travelB = {label:"Travel B · legs and core", muscle:"quads", list:B, travel:true};
+  for(const k of TRAVEL_KEYS) PARTS[k].list = PARTS[k].list.map((e,i)=>({...e, short: i<2, sets:3, part:k}));
+  [...A, ...B].forEach(e=>{ LIFT_IDS.add(e.id); PROG[e.id] = {hyp:[8,25], inc:null}; });
+})();
+function travelSuggest(){
+  const sets = weeklySets(STATE.history, STATE.today), def = k=>{ const m = MUSCLES.find(x=>x.k===k); return m ? Math.max(0, weekTarget(m, STATE.today) - (sets[k]||0)) : 0; };
+  const legs = def("quads") + def("hams"), upper = def("chest") + def("back") + def("side");
+  const lastT = STATE.history.find(h=>h.parts && h.parts.some(p=>TRAVEL_KEYS.includes(p)));
+  if(Math.abs(legs - upper) < 2 && lastT) return [lastT.parts.includes("travelA") ? "travelB" : "travelA"];
+  return [legs > upper ? "travelB" : "travelA"];
+}
+function travelToggle(){
+  const on = travelOn(), until = isoDate(new Date(Date.now() + 6*864e5));
+  saveSettings({...STATE.settings, travelUntil: on ? null : until}, on ? "Travel mode off: home lifts are back" : "Travel mode on for 7 days: lifts are hotel-room sessions").then(render);
+}
+function renderPasteTop(){
+  const t = morningData()[isoDate(new Date())] || {};
+  if(t.sleep || t.hrv || t.shr || new Date().getHours() >= 15) return "";
+  return `<button class="rowCard pasteTop" style="margin-bottom:14px" onclick="watchPaste()"><div class="icon" style="background:#F8717122;color:#F87171">${icn('heart')}</div><div class="txt"><div class="t1">Paste this morning's Health data</div><div class="t2">Run Baseline morning first, then tap here</div></div>${icn('chevRight')}</button>`;
+}
+function renderTravelStrip(){
+  const on = travelOn();
+  return `<div class="nightStrip" style="margin-bottom:8px"><span class="nl">Travel</span><button class="nChip ${on?'on':''}" aria-pressed="${on}" onclick="travelToggle()">${on ? `On until ${fmtShort(parseISO(STATE.settings.travelUntil))} · turn off` : 'Off · turn on for a trip'}</button></div>`;
+}
 function partsLabel(ps){ return (ps||[]).map(k=>(PARTS[k]||{label:k}).label).join(" + "); }
 function partsLast(){
   const last = {}; for(const h of STATE.history){ if(h.parts) h.parts.forEach(k=>{ if(!last[k]) last[k] = h.date; }); } return last;
 }
 function partsSuggest(){
+  if(travelOn()) return travelSuggest();
   const last = partsLast(), order = ["back","chest","legs","shoulders","biceps","triceps"];
   return [...PART_KEYS].sort((a,b)=>{ const la = last[a]||"", lb = last[b]||""; return la===lb ? order.indexOf(a)-order.indexOf(b) : la.localeCompare(lb); }).slice(0,2);
 }
@@ -3035,9 +3095,9 @@ function renderParts(){
     return `<button class="partTile ${on?'on':''}" aria-pressed="${on}" onclick="partsToggle('${k}')"><div class="pn">${P.label}${sug.includes(k)?' <span class="sug">suggested</span>':''}</div>
       <div class="pm">${n} exercises · ${last[k] ? "last "+ago(last[k]) : "not trained yet"}</div><div class="pm">${esc(P.muscle==="side"?"Side delts":(m?m.label:P.muscle))} this week: <b class="${have>=tgt?'ok':''}">${have}/${tgt} sets</b></div></button>`; };
   return `<button class="back" onclick="goto('recommend')">${icn('chevLeft')} Back</button>
-    <div style="font-size:22px;font-weight:800;margin-bottom:4px">Pick today's body parts</div>
+    <div style="font-size:22px;font-weight:800;margin-bottom:4px">${travelOn() ? "Pick today's travel session" : "Pick today's body parts"}</div>${travelOn() ? `<div class="callout blue">${icn('info')}<div class="t">Travel mode: hotel room, no equipment. Run the exercises as a circuit, 3 rounds, every set 1–2 reps short of failure. A bag or the loop band are options on some exercises (tap Swap), never required.</div></div>` : ''}
     <div style="font-size:12px;color:var(--dim);margin-bottom:14px;line-height:1.5">Choose 1–3. "Suggested" marks the two you trained longest ago; the choice is yours. ${tier==="Short"?"Short tier: the first two exercises of each part.":"3 sets each; add a 4th on the first two if you have time."}</div>
-    <div class="partGrid">${PART_KEYS.map(tile).join("")}</div>
+    <div class="partGrid">${(travelOn() ? TRAVEL_KEYS : PART_KEYS).map(tile).join("")}</div>
     <button class="primaryBtn" style="background:var(--red);margin-top:14px" onclick="partsGo()">${sel.length ? `Start ${esc(partsLabel(sel))}` : "Pick at least one"} ${icn('chevRight')}</button>
     <div class="panelNote" style="margin-top:10px">Two parts is about 45–60 min at 3 sets. Run them as straight sets (90 s rest), or pair across parts with the ⛓ Superset button, for example chest with triceps.</div>`;
 }
@@ -3301,7 +3361,7 @@ function ergNext(kind){
   const ints = L.filter(h=>h.erg.kind==="int"), tests = L.filter(h=>h.erg.kind==="test");
   const sinceTest = tests.length ? L.slice(0, L.indexOf(tests[0])).filter(h=>h.erg.kind==="int").length : ints.length;
   const needTest = tests.length ? sinceTest>=8 : (!STATE.settings.erg2k && (ergLevel()!=="new" || ints.length>=4));
-  if(needTest && !STATE.ergSkipTest) return ergTpl("t2k");
+  if((needTest || STATE.settings.ergForceTest) && !STATE.ergSkipTest) return ergTpl("t2k");
   return ergTpl("i"+(ints.length%6+1));
 }
 function ergRepAvg(e){ const r = (e.reps||[]).filter(x=>x>0); return r.length ? r.reduce((a,b)=>a+b,0)/r.length : (e.avgSplit||null); }
@@ -3346,11 +3406,11 @@ function renderErgHome(){
   let b = `<button class="back" onclick="STATE.ergKindPick=null;STATE.ergSkipTest=false;goto('dashboard')">${icn('chevLeft')} Back</button>
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px"><div style="font-size:22px;font-weight:800">Row</div><button class="linkBtn" onclick="goto('insights')">Insights ${icn('chevRight')}</button></div>
     <div style="font-size:12px;color:var(--dim);margin-bottom:14px">WaterRower Hybrid · A1 · ${per} row${per>1?"s":""} a week · ${ERG_LEVEL_LBL[ergLevel()].toLowerCase()}${k2?` · 2k ${fmtTime(k2*4)}`:''}</div>`;
-  b += renderMdOffer() + ergRecoverHTML() + ergTotalsHTML();
+  b += renderMdOffer() + ergRecoverHTML() + ergRetestHTML() + ergTotalsHTML();
   b += `<div class="statline">This week: <b class="${w.all.length>=per?'ok':''}">${w.all.length} of ${per} rows</b> · intervals <b class="${st.intensityDone?'ok':'warn'}">${st.intensityDone?'done':'owed'}</b> · Zone 2 <b class="num">${Math.round(st.z2Min)} min</b> of 180</div>`;
   b += `<div class="ergHero"><div class="k">${t.kind==="steady"?"Steady row · counts as Zone 2":t.kind==="test"?"Benchmark":"Interval row · counts as intervals"}</div>
     <div class="n">${esc(t.name)}</div><div class="s">${Math.round(ergTplSec(t)/60)} min with warm-up and a 2-minute cool-down. ${t.why}</div>
-    ${ergStripHTML(t)}<div class="goal">${g.text}</div>
+    ${ergStripHTML(t)}<div class="goal">${g.text}</div>${ergTargetCard(t, g)}
     <div class="ergBtns"><button class="ergGo" onclick="ergStart('${t.id}')">Start with timer</button><button class="ergAlt" onclick="ergOpenLog('${t.id}')">Log only</button></div></div>
     <div class="kindToggle"><button class="tierBtn ${nextKind==='int'?'on Short':''}" onclick="ergSwitchKind('int')">Intervals</button><button class="tierBtn ${nextKind==='steady'?'on Short':''}" onclick="ergSwitchKind('steady')">Steady</button>${t.kind==="test"?`<button class="tierBtn" onclick="STATE.ergSkipTest=true;render()">Skip test</button>`:''}</div>`;
   const lastOf = id => L.find(h=>h.erg.tpl===id);
@@ -3363,7 +3423,7 @@ function renderErgHome(){
   b += `<div class="sectionLabel">How to row with the A1 and your Watch</div><div class="rule"><div class="def"><ol>
     <li>On the A1, set intensity to <b>/500 m</b>. For the 2k, use the distance workout.</li>
     <li>On the Apple Watch, start an <b>Indoor Rower</b> workout. It gives you heart rate for the cap (≤ ${ergZ2()}) and the hard reps (${ergZ4()}+).</li>
-    <li>In the rest after each rep, type the split you held. When you're done, copy distance, time and stroke rate from the A1 and average and max heart rate from the Watch.</li>
+    <li>In the rest after each rep, type the rep's meters from the A1; the app works out the split and tells you if you're on target. When you're done, copy distance, time and stroke rate from the A1 and average and max heart rate from the Watch.</li>
     <li>If the WaterRower or Strava app recorded the row, import its .tcx file on the log screen; it fills in time, distance and heart rate.</li></ol></div></div>
     <button class="ghostBtn" onclick="ergOpenLog('free')">Log a different row</button>`;
   return b;
@@ -3375,7 +3435,7 @@ function ergStart(id){
   if(STATE.timer) stopTimer();
   Beeper.unlock(); Wake.on();
   const now = Date.now();
-  STATE.ergRun = {tplId:tpl.id, tpl, i:0, segStart:now, segPause:0, pausedAt:null, t0:now, totPause:0, reps:[], repSpm:[], repDraft:"", spmDraft:"", lastBeep:null, done:false};
+  STATE.ergRun = {tplId:tpl.id, tpl, i:0, segStart:now, segPause:0, pausedAt:null, t0:now, totPause:0, reps:[], repSpm:[], repDist:[], repDraft:"", spmDraft:"", lastBeep:null, done:false};
   STATE.ergKindPick = null; STATE.ergSkipTest = false;
   Beeper.play(BEEPS.go); ergPersist();
   STATE.ergRun.iv = setInterval(ergTick, 250);
@@ -3395,7 +3455,7 @@ function ergTick(){
   if(changed){ ergPersist(); if(STATE.view==="ergRun") render(); }
   else if(STATE.view==="ergRun") ergPaint();
 }
-function ergPersist(){ const R = STATE.ergRun; if(!R) return; lsSet(ERG_LS_RUN, {tplId:R.tplId, i:R.i, segStart:R.segStart, segPause:R.segPause, pausedAt:R.pausedAt, t0:R.t0, totPause:R.totPause, reps:R.reps, repSpm:R.repSpm||[], savedAt:Date.now()}); }
+function ergPersist(){ const R = STATE.ergRun; if(!R) return; lsSet(ERG_LS_RUN, {tplId:R.tplId, i:R.i, segStart:R.segStart, segPause:R.segPause, pausedAt:R.pausedAt, t0:R.t0, totPause:R.totPause, reps:R.reps, repSpm:R.repSpm||[], repDist:R.repDist||[], savedAt:Date.now()}); }
 function ergTotal(R){ return Math.max(0, ((R.pausedAt || Date.now()) - R.t0 - R.totPause)/1000); }
 function ergPaint(){
   const R = STATE.ergRun; if(!R) return; const seg = R.tpl.segs[R.i]; if(!seg) return;
@@ -3425,14 +3485,44 @@ function ergRepPending(R){
   return k || null;
 }
 function ergRepSave(){
-  const R = STATE.ergRun; if(!R) return; const k = ergRepPending(R); const v = parseSplit(R.repDraft);
-  if(!k) return; if(!v || v<60 || v>300){ showToast("Type the split like 2:03.4 or 203.4", true); return; }
-  R.reps[k-1] = v; R.repDraft = "";
-  const sp = parseInt(R.spmDraft, 10); R.repSpm = R.repSpm || []; if(sp>=10 && sp<=60) R.repSpm[k-1] = sp; R.spmDraft = "";
+  const R = STATE.ergRun; if(!R) return; const k = ergRepPending(R); if(!k) return;
+  const r = ergRepParse(R.repDraft, R.tpl.work);
+  if(!r){ showToast("Type the rep's meters from the A1, like 1225", true); return; }
+  R.reps[k-1] = r.split; R.repDist = R.repDist || []; R.repDist[k-1] = r.m; R.repDraft = "";
   ergPersist(); render();
 }
 /* Meters for a timed rep, from its split: the A1 shows split, not rep distance. */
 function ergRepMeters(work, split){ return work>0 && split>0 ? Math.round(work/split*500) : null; }
+/* A rep entry is meters (what the A1 shows per piece) or a split; meters are turned into the split for that timed rep. */
+function ergRepParse(v, work){
+  v = String(v||"").trim(); if(!v) return null;
+  if(v.includes(":")){ const sp = parseSplit(v); return sp && sp>=60 && sp<=300 ? {split:sp, m: ergRepMeters(work, sp), byM:false} : null; }
+  const n = parseFloat(v.replace(",", ".")); if(!(n>0)) return null;
+  if(n >= 150 && work>0){ const sp = work/n*500; return sp>=60 && sp<=300 ? {split:Math.round(sp*10)/10, m:Math.round(n), byM:true} : null; }
+  const sp = parseSplit(v); return sp && sp>=60 && sp<=300 ? {split:sp, m: ergRepMeters(work, sp), byM:false} : null;
+}
+/* Rows beating what the 2k predicts mean the 2k is out of date. */
+function ergRetestHTML(){
+  const k2 = erg2kSplit(); if(!k2 || STATE.settings.ergForceTest) return "";
+  const last = ergLogs().find(h=>h.erg.kind==="int" && ergRepAvg(h.erg)); if(!last) return "";
+  if(STATE.settings.ergRetestSeen===last.id) return "";
+  const tp = ergTpl(last.erg.tpl), work = tp && tp.work || 0, off = work<=90 ? 3 : work<=180 ? 6 : work<=300 ? 9 : 12, avgS = ergRepAvg(last.erg);
+  if(!(avgS < k2 + off - 3)) return "";
+  return `<div class="callout gold">${icn('alert')}<div class="t"><b>Your 2k is out of date.</b> ${esc(last.erg.name)} on ${fmtShort(parseISO(last.date))} averaged ${fmtSplit(avgS)}, ${(k2+off-avgS).toFixed(1)} s faster than your ${fmtTime(k2*4)} 2k predicts for that rep length. Retest when you're fresh so every target catches up.
+    <div style="display:flex;gap:8px;margin-top:8px"><button class="miniLink" onclick="saveSettings({...STATE.settings, ergForceTest:true}, '2k test is next').then(render)">Make the 2k my next row</button><button class="miniLink" onclick="saveSettings({...STATE.settings, ergRetestSeen:'${last.id}'}, 'Hidden until your next interval row').then(render)">Not now</button></div></div></div>`;
+}
+function ergCheckHTML(split, tgt){
+  if(!split || !tgt) return "";
+  const d = split - tgt, a = Math.abs(d).toFixed(1);
+  return Math.abs(d) < 1 ? `<div class="repCheck ok">On target (${fmtSplit(split)} vs ${fmtSplit(tgt)})</div>` : d > 0 ? `<div class="repCheck slow">${a} s slow (${fmtSplit(split)} vs ${fmtSplit(tgt)})</div>` : `<div class="repCheck fast">${a} s fast (${fmtSplit(split)} vs ${fmtSplit(tgt)})</div>`;
+}
+function ergTargetCard(t, g){
+  if(t.kind!=="int" || !g.split) return "";
+  const m = ergRepMeters(t.work, g.split);
+  return `<div class="ergTgtCard"><div><b>${fmtSplit(g.split)}</b><span>split /500 m</span></div><div><b>≈ ${m.toLocaleString()} m</b><span>per ${fmtDurShort(t.work)} rep</span></div>
+    <div><b>${esc(t.segs.find(x=>x.rep).spm)}</b><span>strokes / min</span></div><div><b>≈ ${ergZ4()}</b><span>HR by end (rough guide)</span></div>
+    <div style="grid-column:1/-1"><b>${fmtDurShort(t.rest)} easy paddle</b><span>between reps, 18–20 strokes/min. Rep 1 a touch slower; hold the target; push the last rep only if there's something left.</span></div></div>`;
+}
 function renderErgRun(){
   const R = STATE.ergRun;
   if(!R) return `<button class="back" onclick="goto('ergHome')">${icn('chevLeft')} Back</button><p style="color:var(--dim)">No row running.</p>`;
@@ -3443,10 +3533,11 @@ function renderErgRun(){
   const split = seg.z==="test" ? "all out" : seg.burst ? (k2 ? fmtSplit(k2) : "fast") : seg.z==="hard" ? (g.split ? fmtSplit(g.split) : "hard")
     : seg.z==="z2" ? (g.split ? "≈ "+fmtSplit(g.split) : "steady") : seg.z==="rest" ? "paddle" : (k2 ? "≈ "+fmtSplit(k2+30) : "easy");
   const k = ergRepPending(R);
-  const rs = R.repSpm || [];
-  const repBox = k && R.tpl.kind==="int" ? `<div class="repBox"><div style="font-size:12px;color:#99F6E4;font-weight:700">Rep ${k} from the A1: split and strokes/min ${R.reps[k-1]?`· saved ${fmtSplit(R.reps[k-1])}${rs[k-1]?` @ ${rs[k-1]}`:''}`:''}</div>
-    <div class="inputRow"><div class="inField"><input id="ergRepIn" inputmode="decimal" placeholder="2:03.4" aria-label="Rep ${k} split" value="${esc(R.repDraft||'')}" oninput="STATE.ergRun.repDraft=this.value"></div><div class="inField spmIn"><input id="ergSpmIn" inputmode="numeric" placeholder="spm" aria-label="Rep ${k} strokes per minute" value="${esc(R.spmDraft||'')}" oninput="STATE.ergRun.spmDraft=this.value"></div><button class="wkBtn go" onclick="ergRepSave()">${R.reps[k-1]?'Update':'Save'}</button></div>
-    ${R.reps.filter(Boolean).length ? `<div class="repList">${R.reps.map((s,i)=>s?`<span>${i+1}: ${fmtSplit(s)} · ${ergRepMeters(R.tpl.work, s)} m${rs[i]?` · ${rs[i]}`:''}</span>`:'').join("")}</div>`:''}</div>` : "";
+  const RD = R.repDist || [], nextRep = R.tpl.segs.slice(R.i+1).find(x=>x.rep);
+  const repBox = k && R.tpl.kind==="int" ? `<div class="repBox"><div style="font-size:12px;color:#99F6E4;font-weight:700">Rep ${k}: meters from the A1${R.reps[k-1]?` · saved ${(RD[k-1]||ergRepMeters(R.tpl.work, R.reps[k-1])).toLocaleString()} m`:''}</div>
+    <div class="inputRow"><div class="inField"><input id="ergRepIn" inputmode="numeric" placeholder="${g.split ? ergRepMeters(R.tpl.work, g.split) : '1225'}" aria-label="Rep ${k} meters" value="${esc(R.repDraft||'')}" oninput="STATE.ergRun.repDraft=this.value"></div><button class="wkBtn go" onclick="ergRepSave()">${R.reps[k-1]?'Update':'Save'}</button></div>
+    ${R.reps[k-1] ? ergCheckHTML(R.reps[k-1], g.split) + (nextRep && g.split ? `<div class="ergRepTgt">Next rep: ≈ ${ergRepMeters(nextRep.t, g.split).toLocaleString()} m</div>` : '') : ''}
+    ${R.reps.filter(Boolean).length ? `<div class="repList">${R.reps.map((s,i)=>s?`<span>${i+1}: ${(RD[i]||ergRepMeters(R.tpl.work, s)).toLocaleString()} m · ${fmtSplit(s)}</span>`:'').join("")}</div>`:''}</div>` : "";
   const tv = s=>`<b class="${String(s).length>=8?'long xlong':String(s).length>=5?'long':''}">${esc(s)}</b>`;
   const hrLbl = seg.burst ? "Heart rate" : seg.z==="hard" ? "HR guide, end of rep" : seg.z==="z2" ? "Heart rate cap" : "Heart rate";
   return `<div class="ergRunWrap"><div class="ergTop"><div><b>${esc(R.tpl.name)}</b> · <span id="ergTot" class="num">${fmtTime(ergTotal(R))}</span></div>
@@ -3456,6 +3547,7 @@ function renderErgRun(){
       <div class="timerBig" id="ergNum">${fmtTime(seg.t ? Math.ceil(seg.t-el) : el)}</div>
       <div class="ergTgt"><div>${tv(seg.hr)}<span>${hrLbl}</span></div><div>${tv(seg.spm)}<span>Strokes / min</span></div><div>${tv(split)}<span>Split / 500 m</span></div></div>
       <div class="ergProg"><i id="ergBar" style="width:0"></i></div>
+      ${seg.z==="hard" && seg.rep && g.split && R.tpl.kind==="int" ? `<div class="ergRepTgt">Target ≈ ${ergRepMeters(seg.t, g.split).toLocaleString()} m this rep</div>` : ''}
       <div class="ergNext">${nx ? `Next: ${esc(nx.l)}${nx.t?` · ${fmtTime(nx.t)}`:''}` : 'Last segment'}</div>
       <div class="ergSegN">Segment ${R.i+1} of ${R.tpl.segs.length}</div>
       ${repBox}
@@ -3472,7 +3564,7 @@ function ergFinish(){
   let t2k = "";
   if(testSeg>=0 && R.i>testSeg && STATE.ergTestSec) t2k = fmtTime(STATE.ergTestSec);
   STATE.ergTestSec = null;
-  ergOpenLog(R.tplId, {time: fmtTime(total), timerSec: total, reps: R.reps.slice(), repSpm: (R.repSpm||[]).slice(), t2k});
+  ergOpenLog(R.tplId, {time: fmtTime(total), timerSec: total, reps: R.reps.slice(), repSpm: (R.repSpm||[]).slice(), repDist: (R.repDist||[]).slice(), t2k});
   STATE.ergRun = null; lsSet(ERG_LS_RUN, null);
 }
 /* Crash recovery: a row that was running when the app closed */
@@ -3486,7 +3578,7 @@ function ergRecoverHTML(){
 function ergResume(){
   const s = STATE.ergRecover; if(!s) return;
   const tpl = ergTpl(s.tplId);
-  STATE.ergRun = {...s, tpl, repSpm:s.repSpm||[], repDraft:"", spmDraft:"", lastBeep:null, done:false};
+  STATE.ergRun = {...s, tpl, repSpm:s.repSpm||[], repDist:s.repDist||[], repDraft:"", spmDraft:"", lastBeep:null, done:false};
   STATE.ergRecover = null; Beeper.unlock(); Wake.on();
   STATE.ergRun.iv = setInterval(ergTick, 250); goto("ergRun");
 }
@@ -3494,7 +3586,7 @@ function ergRecoverLog(){
   const s = STATE.ergRecover; if(!s) return;
   const end = s.pausedAt || s.savedAt || Date.now(), total = Math.round(Math.max(0, end - s.t0 - (s.totPause||0))/1000);
   STATE.ergRecover = null; lsSet(ERG_LS_RUN, null);
-  ergOpenLog(s.tplId, {time: fmtTime(Math.min(total, 4*3600)), timerSec: total, reps: s.reps||[], repSpm: s.repSpm||[]});
+  ergOpenLog(s.tplId, {time: fmtTime(Math.min(total, 4*3600)), timerSec: total, reps: s.reps||[], repSpm: s.repSpm||[], repDist: s.repDist||[]});
 }
 
 /* ---- Log form ---- */
@@ -3505,7 +3597,9 @@ function ergOpenLog(id, pre){
   goto("ergLog");
 }
 function ergF(k, v){ const f = STATE.ergForm; if(!f) return; f[k] = v; lsSet(ERG_LS_FORM, f); ergCalcPaint(); }
-function ergRepF(i, v){ const f = STATE.ergForm; if(!f) return; f.reps = f.reps || []; f.reps[i] = parseSplit(v) || null; lsSet(ERG_LS_FORM, f); ergCalcPaint(); }
+function ergRepF(i, v){ const f = STATE.ergForm; if(!f) return; const t = f.tplId==="free" ? null : ergTpl(f.tplId), work = t && t.work || 0;
+  f.reps = f.reps || []; f.repDist = f.repDist || []; const r = ergRepParse(v, work);
+  f.reps[i] = r ? r.split : null; f.repDist[i] = r ? r.m : null; lsSet(ERG_LS_FORM, f); ergCalcPaint(); }
 function ergCalc(){
   const f = STATE.ergForm || {}, t = ergParseTime(f.time) || null, d = parseFloat(f.dist) || null;
   const s = parseSplit(f.split) || (t && d ? t/d*500 : null), reps = (f.reps||[]).filter(x=>x>0);
@@ -3531,7 +3625,7 @@ function renderErgLog(){
     <div class="inputRow">${inp('hr','Avg HR (Watch)','142','numeric')}${inp('maxhr','Max HR','171','numeric')}</div>
     <button class="ghostBtn" style="margin:0 0 10px" onclick="watchPaste()">${icn('heart')} Paste from Watch</button>
     <div class="inputRow">${inp('z4',`Time at ${ergZ4()}+ (m:ss)`,'7:30','decimal')}<div class="inField"><label for="ef-rpe">Effort 1–10</label><input id="ef-rpe" inputmode="numeric" placeholder="7" value="${esc(f.rpe||'')}" oninput="ergF('rpe',this.value)"></div></div>
-    ${nReps ? `<div class="sectionLabel">Rep splits</div><div style="display:grid;grid-template-columns:repeat(${Math.min(nReps,5)},minmax(0,1fr));gap:6px">${Array.from({length:nReps},(_,i)=>`<div class="inField"><label for="ef-r${i}">Rep ${i+1}</label><input id="ef-r${i}" inputmode="decimal" placeholder="2:03.4" value="${f.reps&&f.reps[i]?fmtSplit(f.reps[i]):''}" onchange="ergRepF(${i},this.value)"></div>`).join("")}</div>` : ""}
+    ${nReps ? `<div class="sectionLabel">Rep meters (from the A1)</div><div style="display:grid;grid-template-columns:repeat(${Math.min(nReps,5)},minmax(0,1fr));gap:6px">${Array.from({length:nReps},(_,i)=>`<div class="inField"><label for="ef-r${i}">Rep ${i+1}</label><input id="ef-r${i}" inputmode="numeric" placeholder="1225" value="${f.repDist&&f.repDist[i] ? f.repDist[i] : f.reps&&f.reps[i] ? ergRepMeters(t.work, f.reps[i]) : ''}" onchange="ergRepF(${i},this.value)"></div>`).join("")}</div><div class="panelNote">Meters per rep; the split is worked out from the rep's time. A split like 2:03.4 works too.</div>` : ""}
     <div class="callout blue" style="margin-top:12px">${icn('info')}<div class="t" id="ergCalc"></div></div>
     <div class="inField" style="margin-bottom:12px"><label for="ef-notes">Notes</label><textarea id="ef-notes" rows="2" oninput="ergF('notes',this.value)">${esc(f.notes||'')}</textarea></div>
     <div class="inField" style="margin-bottom:14px"><label for="ef-tcx">Import a .tcx file (Apple Watch export app, WaterRower app, Strava)</label><input id="ef-tcx" type="file" accept=".tcx,application/xml,text/xml" onchange="ergImportTcx(this)" style="color:var(--soft);font-size:12px;padding:8px 0;background:none;border:none"></div>
@@ -3577,7 +3671,7 @@ async function ergSaveLog(){
     erg:{tpl:f.tplId, kind:f.kind, name:f.name, dist:c.d, timeSec:c.t, avgSplit: t2k ? t2k/4 : c.s ? Math.round(c.s*10)/10 : null, spm:Number(f.spm)||null,
       avgHR:Number(f.hr)||null, maxHR:Number(f.maxhr)||null, z4Sec:ergParseTime(f.z4), rpe:Number(f.rpe)||null, reps, t2k, mainMin: t && t.mainMin || null,
       level:ergLevel(), source:f.source||"manual", timerSec:f.timerSec||null,
-      repSpm:(f.repSpm||[]).map(x=>x>0?x:null), repDist: t && t.kind==="int" ? reps.map(x=>x ? ergRepMeters(t.work, x) : null) : []}};
+      repSpm:(f.repSpm||[]).map(x=>x>0?x:null), repDist: t && t.kind==="int" ? reps.map((x,i)=>x ? ((f.repDist||[])[i] || ergRepMeters(t.work, x)) : null) : []}};
   if(t2k && !rec.erg.dist) rec.erg.dist = 2000;
   if(c.t) rec.durationMin = Math.round(c.t/60);
   if(f.date !== isoDate(new Date())) rec.loggedLater = true;
@@ -3586,7 +3680,7 @@ async function ergSaveLog(){
   STATE.ergForm = null; lsSet(ERG_LS_FORM, null); STATE.ergKindPick = null; STATE.ergSkipTest = false;
   offerMd(rec);
   const where = await persistRecord(rec);
-  if(t2k) await saveSettings({...STATE.settings, erg2k:t2k}, `2k saved: ${fmtTime(t2k)}. Paces updated.`);
+  if(t2k) await saveSettings({...STATE.settings, erg2k:t2k, ergForceTest:false}, `2k saved: ${fmtTime(t2k)}. Paces updated.`);
   else showToast(where==="cloud" ? "Row saved" : "Row saved on this device");
   if(STATE.past){ STATE.past = null; STATE.today = new Date(); }
   showSummary(rec);
@@ -3796,7 +3890,8 @@ const EQUIP_LBL = {bench:"Adjustable bench (incline / decline)", bar:"Pull-up ba
 const EQUIP_DEFAULT = {bench:true, bar:true, ankle:true, peloton:true, mat:true};
 function equip(){ return {...EQUIP_DEFAULT, ...(STATE.settings.equip||{})}; }
 function hasEq(k){ return !!equip()[k]; }
-function homeOnly(){ return (STATE.settings.trainAt||"home")==="home"; }
+function homeOnly(){ return travelOn() || (STATE.settings.trainAt||"home")==="home"; }
+function travelOn(){ const u = STATE.settings.travelUntil; return !!u && u >= isoDate(new Date()); }
 /* Full replacements (new id) when the bench is there */
 const BENCH_EX = {
   "ha-inc":{id:"hab-incpress", needs:["bench"], name:"Incline DB Press", pattern:"press", short:true, tag:"Upper chest · front delts", warmups:"1 × 8 at the same weight, slow", target:`${BF} · 8–15 · ${RIR}`, note:"Bench at 30°. Shoulder blades pinned, lower to the upper chest over 3 s, press up and slightly in. Past 15 reps at 52.5: 4 s down and a 1-s pause at the bottom.", credits:{chest:1, front:.5, triceps:.5},
@@ -3856,7 +3951,7 @@ Object.assign(PROG, {
 function homeSub(s){ return HOME[s].filter(e=>e.short).map(equipEx).map(e=>e.name.replace(/^DB /,"")).slice(0,5).join(" · "); }
 function subFor(s){
   if(!homeOnly()) return (SESSION_META[s]||{}).sub || "";
-  if(LIFTS.includes(s)) return "Pick 1–3 body parts · suggested: " + partsLabel(partsSuggest());
+  if(LIFTS.includes(s)) return travelOn() ? "Travel · hotel room, no equipment · suggested: " + partsLabel(partsSuggest()) : "Pick 1–3 body parts · suggested: " + partsLabel(partsSuggest());
   if(s==="Interval") return "Rower or Peloton · 6 × 3:00 hard / 1:00 easy";
   if(s==="Z2") return "Easy run · 30–45 min · HR ≤ 141, or a steady row";
   return (SESSION_META[s]||{}).sub || "";
@@ -4736,7 +4831,7 @@ function runHistExtra(h){ const R = h.run, P = R.paces || {};
    Saturday list: edit any workout (and its date), bodyweight exercises, skipped sets,
    monthly backup reminder, rowing totals.
    ============================================================ */
-const BW_IDS = new Set(["ha-pull","m2-chin","hb-pull","pt-dip","pt-sphinx","pc-pushup","e-pushup","hl-superman","hb-nordic","hl-nordic","hu-superman"]);
+const BW_IDS = new Set(["tv-pushup","tv-invrow","tv-bss","tv-bridge","tv-pike","tv-pullapart","tv-splitsquat","tv-slrdl","tv-towelcurl","tv-latwalk","tv-calf","tv-core","ha-pull","m2-chin","hb-pull","pt-dip","pt-sphinx","pc-pushup","e-pushup","hl-superman","hb-nordic","hl-nordic","hu-superman"]);
 function isBW(ex){ return !!ex && (BW_IDS.has(ex.id) || /pull-up|push-up|dip|superman|nordic/i.test(ex.name||"")); }
 
 /* ---- skipped sets: v.sk = {1:true, 2:true, 3:true…} ---- */
