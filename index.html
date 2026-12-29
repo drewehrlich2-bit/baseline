@@ -1,3 +1,4 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -309,6 +310,7 @@
   .nightStrip .nl{font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; color:var(--dim); margin-right:2px;}
   .nChip{border:1px solid var(--border2); background:var(--surface); color:var(--soft); border-radius:999px; padding:7px 11px; font-size:12px; font-weight:700; min-height:34px;}
   .nChip.on{background:var(--green-bg); border-color:var(--green); color:var(--green-bright);}
+  .nChip.sick.on{background:#F472B622; border-color:#F472B6; color:#F9A8D4;}
   .nChip.drk.on{background:var(--orange-bg); border-color:var(--orange); color:var(--orange-bright);}
   .nightNote{font-size:11px; color:var(--faint); margin-bottom:4px;}
   .repBox .spmIn{max-width:84px;}
@@ -499,7 +501,7 @@ const SESSION_META = {
   B:{label:"Lift B", sub:"RDL · DB press · Incline row · Split squat · Laterals", color:"#4C8DF6", icon:"dumbbell"},
   C:{label:"Lift C", sub:"Overhead press · Cable row · Leg ext · Hip thrust · Fly", color:"#2FA35A", icon:"dumbbell"},
   Interval:{label:"Intervals", sub:"Treadmill · from your interval library", color:"#E07020", icon:"flame"},
-  Z2:{label:"Z2 Run", sub:"Easy run · 30–45 min · HR ≤ 141", color:"#3B82F6", icon:"wind"},
+  Z2:{label:"Z2 Run", sub:"Easy run · 30–45 min · Zone 2 HR", color:"#3B82F6", icon:"wind"},
   Peloton:{label:"Peloton Z2", sub:"45 min easy, flex day", color:"#3B82F6", icon:"activity"},
   Micro:{label:"Micro session", sub:"Home · 10 min · push, pull, legs, laterals", color:"#8B5CF6", icon:"home"},
   Flex:{label:"Flex Day", sub:"Absorbs anything missed", color:"#D4A017", icon:"activity"},
@@ -507,6 +509,7 @@ const SESSION_META = {
   Run:{label:"Run", sub:"Your usual · about 4 mi · optional finisher", color:"#0EA5E9", icon:"wind"},
   LongRun:{label:"Long run", sub:"Easy, progression pace", color:"#F97316", icon:"wind"},
   Rest:{label:"Rest", sub:"Recovery", color:"#8B8F98", icon:"bed"},
+  Sick:{label:"Sick", sub:"Rest and recover · doesn't count as missed", color:"#F472B6", icon:"bed"},
   Done:{label:"Done for today", sub:"Already logged", color:"#4ADE80", icon:"check"},
   Push:{label:"Push (old program)", sub:"", color:"#8B8F98", icon:"dumbbell"},
   Pull:{label:"Pull (old program)", sub:"", color:"#8B8F98", icon:"dumbbell"},
@@ -768,7 +771,7 @@ const PROG = {
   "hc-lat":{hyp:[12,20],inc:0}, "hc-chest":{hyp:[12,25],inc:null}, "hc-hammer":{hyp:[10,15],inc:0}, "hc-skull":{hyp:[10,20],inc:0},
   "hspec-chest":{hyp:[10,15],inc:0}, "hspec-side":{hyp:[12,20],inc:0}, "hspec-back":{hyp:[10,15],inc:0},
 };
-const DEFAULT_SETTINGS = {specTarget:"none", specStart:null, repBlock:"hyp", lockBeeps:false, weekPlan:"2", trainAt:"home", ergPerWeek:2, ergLevel:"some", erg2k:null, ergZ2HR:141, ergZ4HR:156, mdOffer:true};
+const DEFAULT_SETTINGS = {specTarget:"none", specStart:null, repBlock:"hyp", lockBeeps:false, weekPlan:"2", trainAt:"home", ergPerWeek:2, ergLevel:"some", erg2k:null, ergZ2HR:134, ergZ4HR:156, mdOffer:true};
 /* 2-lift weeks: Mon gym, Tue intervals, Wed micro, Thu Z2 run, Fri gym, Sat micro (absorbs misses first), Sun rest. */
 const DEFAULT_DAY2 = {0:"Rest",1:"lift",2:"Interval",3:"Micro",4:"Z2",5:"lift",6:"Micro"};
 const MICRO_TARGET = 2, HOME_Z4_MIN_SEC = 540;
@@ -951,6 +954,11 @@ function weekEntries(history, ref){
   return history.filter(h=>{ const d = parseISO(h.date); return d>=ws && d<we; });
 }
 function twoMode(){ return STATE.settings.weekPlan==="2"; }
+/* Sick days (Dec 2026 review): logged as a "Sick" entry. Like a rest day they never count as training,
+   and they also excuse the week's intervals and Zone 2, leave vitals and load comparisons alone, and ease the return. */
+function isOff(h){ return !h || h.sessionType==="Rest" || h.sessionType==="Sick"; }
+function isSickDay(iso, history){ return (history||STATE.history).some(h=>h.date===iso && h.sessionType==="Sick"); }
+function sickExcuse(st){ if(st && st.sickWeek){ st.intensityDone = true; st.z2 = true; st.homeIntervalShort = false; } return st; }
 function isLiftLike(h){ return LIFTS.includes(h.sessionType) || h.sessionType==="Micro"; }
 function isEmergRec(h){ return h.sessionType==="Micro" || (LIFTS.includes(h.sessionType) && h.tier==="Emergency"); }
 /* A treadmill session always counts. A home (Peloton) interval session counts only with 9+ min in Z4,
@@ -969,15 +977,16 @@ function weekStatus(history, ref){
   const interval = es.some(intervalCounts);
   const homeIntervalShort = !interval && es.some(h=>h.sessionType==="Interval");
   const z4Backup = es.some(h=>(h.sessionType==="Z2" || h.sessionType==="Run") && h.runLog && h.runLog.z4Finish);
-  const z2 = es.some(h=>h.sessionType==="Z2" || h.sessionType==="LongRun" || (h.sessionType==="Run" && (!h.runLog || !Number(h.runLog.avgHR) || Number(h.runLog.avgHR)<=(STATE.settings.ergZ2HR||141))) || h.sessionType==="Peloton" || (h.sessionType==="Erg" && h.erg && h.erg.kind==="steady"));
+  const z2 = es.some(h=>h.sessionType==="Z2" || h.sessionType==="LongRun" || (h.sessionType==="Run" && (!h.runLog || !Number(h.runLog.avgHR) || Number(h.runLog.avgHR)<=(STATE.settings.ergZ2HR||134))) || h.sessionType==="Peloton" || (h.sessionType==="Erg" && h.erg && h.erg.kind==="steady"));
   let z2Min = 0, warmMin = 0;
   es.forEach(h=>{
-    if((h.sessionType==="Z2" || h.sessionType==="LongRun" || (h.sessionType==="Run" && (!Number(h.runLog&&h.runLog.avgHR) || Number(h.runLog.avgHR)<=(STATE.settings.ergZ2HR||141)))) && h.runLog) z2Min += parseFloat(h.runLog.minutes)||0;
+    if((h.sessionType==="Z2" || h.sessionType==="LongRun" || (h.sessionType==="Run" && (!Number(h.runLog&&h.runLog.avgHR) || Number(h.runLog.avgHR)<=(STATE.settings.ergZ2HR||134)))) && h.runLog) z2Min += parseFloat(h.runLog.minutes)||0;
     if(h.sessionType==="Peloton") z2Min += parseFloat(h.z2Min)||0;
     if(h.sessionType==="Erg" && h.erg && h.erg.kind==="steady") z2Min += (h.erg.timeSec||0)/60 || (h.durationMin||0);
     if(h.warmupZ2Min) warmMin += parseFloat(h.warmupZ2Min)||0;
   });
-  return {entries:es, lifts, liftCount:new Set(lifts.map(h=>h.date)).size, micros, microCount:micros.length, interval, homeIntervalShort, z4Backup, intensityDone: interval||z4Backup, z2, z2Min: z2Min+warmMin, warmMin};
+  const sickDays = new Set(es.filter(h=>h.sessionType==="Sick").map(h=>h.date)).size;
+  return {sickDays, sickWeek: sickDays>=2, entries:es, lifts, liftCount:new Set(lifts.map(h=>h.date)).size, micros, microCount:micros.length, interval, homeIntervalShort, z4Backup, intensityDone: interval||z4Backup, z2, z2Min: z2Min+warmMin, warmMin};
 }
 /* Emergency-tier sessions and micro sessions never use up a letter: the full session is still owed.
    3-lift weeks: A → B → C. 2-lift weeks: A and B every week (C replaces A when no C in 4 weeks: B + C still meets every floor);
@@ -1045,9 +1054,9 @@ function describeItems(list){
 function getRecommendation(today, history){
   if(twoMode()) return getRecommendation2(today, history);
   const dow = today.getDay();
-  const st = weekStatus(history, today);
+  const st = sickExcuse(weekStatus(history, today));
   const next = nextLiftLetter(history, today);
-  const todays = history.filter(h=>h.date===isoDate(today) && h.sessionType!=="Rest");
+  const todays = history.filter(h=>h.date===isoDate(today) && !isOff(h));
   const z2Owed = !st.z2;
   if(dow===0) return {session:"Rest", reason:[`Sunday closes the week. Anything not done is dropped, not carried.`, `Monday starts with Lift ${next}.`]};
 
@@ -1077,14 +1086,14 @@ function getRecommendation(today, history){
     return {session:"Done", todays, reason:[`Already logged today: ${doneNames()}.`, `The rest of the week fits without doubling up today.`]};
   }
   if(!owed.length){
-    if(z2Owed) return {session:"Z2", reason:[`Lifts and intensity are done. The Z2 run is the only thing left this week.`, dow===6?`An easy 30–45 min run, a steady row or a Peloton ride at HR ≤ 141.`:`Run it today, or row it steady.`]};
+    if(z2Owed) return {session:"Z2", reason:[`Lifts and intensity are done. The Z2 run is the only thing left this week.`, dow===6?`An easy 30–45 min run, a steady row or a Peloton ride at HR ≤ ${z2Cap()}.`:`Run it today, or row it steady.`]};
     return {session:"Flex", weekDone:true, reason:[`Week complete: 3 lifts, intensity and the Z2 run are done.`, `Rest, or 45 min Peloton Z2 if sleep allows.`]};
   }
 
   const def = DEFAULT_DAY[dow];
   const stale = liftOverdue(history, today) && owed.some(o=>o.t==="lift");
   if(def==="Z2" && z2Owed && owed.length <= daysLeft-2 && !stale){
-    reason.push(`Thursday: on schedule. Easy run or steady row at HR ≤ 141.`);
+    reason.push(`Thursday: on schedule. Easy run or steady row at HR ≤ ${z2Cap()}.`);
     reason.push(`${describeItems(owed)} still to come, with Friday for it and Saturday free to absorb a miss.`);
     if(!st.intensityDone) reason.push(`No intervals yet this week: finish this run with the Z4 backup (3 × 3 min at HR 156+).`);
     return {session:"Z2", reason};
@@ -1116,9 +1125,9 @@ function getRecommendation(today, history){
 /* ---- 2-lift weeks: 2 gym lifts + intervals in day slots, 2 micro sessions fill the gaps, Z2 stacks ---- */
 function getRecommendation2(today, history){
   const dow = today.getDay();
-  const st = weekStatus(history, today);
+  const st = sickExcuse(weekStatus(history, today));
   const next = nextLiftLetter(history, today);
-  const todays = history.filter(h=>h.date===isoDate(today) && h.sessionType!=="Rest");
+  const todays = history.filter(h=>h.date===isoDate(today) && !isOff(h));
   const z2Owed = !st.z2;
   if(dow===0){
     const mon = new Date(today); mon.setDate(mon.getDate()+1);
@@ -1147,7 +1156,7 @@ function getRecommendation2(today, history){
     return {session:"Done", todays, reason:[`Already logged today: ${doneNames()}.`, `The rest of the week fits without doubling up today.`]};
   }
   if(!slot.length && !microOwed){
-    if(z2Owed) return {session:"Z2", reason:[`Lifts, intensity and both micro sessions are done. The Z2 run is the only thing left this week.`, dow===6?`An easy 30–45 min run, a steady row or a Peloton ride at HR ≤ 141.`:`Run it today, or row it steady.`]};
+    if(z2Owed) return {session:"Z2", reason:[`Lifts, intensity and both micro sessions are done. The Z2 run is the only thing left this week.`, dow===6?`An easy 30–45 min run, a steady row or a Peloton ride at HR ≤ ${z2Cap()}.`:`Run it today, or row it steady.`]};
     return {session:"Flex", weekDone:true, reason:[`Week complete: 2 lifts, intensity, the Z2 run and both micro sessions are done.`, `Rest, or 45 min Peloton Z2 if sleep allows. A free gym hour and good sleep? Lift ${next} is a bonus, not a debt.`]};
   }
   const def = DEFAULT_DAY2[dow];
@@ -1177,7 +1186,7 @@ function getRecommendation2(today, history){
   const label = SESSION_META[session].label;
   const slotTxt = slot.length ? `${describeItems(slot)} still to come` : "";
   if(pick==="Z2"){
-    reason.push(`${DAY_NAMES[dow]}: easy run or steady row at HR ≤ 141. No lifting today, so tomorrow's lift is fresh.`);
+    reason.push(`${DAY_NAMES[dow]}: easy run or steady row at HR ≤ ${z2Cap()}. No lifting today, so tomorrow's lift is fresh.`);
     if(slot.length) reason.push(`${slotTxt}, with ${D-1} day${D-1===1?"":"s"} left after today to fit ${slot.length===1?"it":"them"}.`);
     if(!st.intensityDone) reason.push(st.homeIntervalShort ? `The Peloton intervals didn't reach 9 min in Z4, so they don't count: finish this run with the Z4 backup (3 × 3 min at HR 156+).` : `No intervals yet this week: finish this run with the Z4 backup (3 × 3 min at HR 156+).`);
     return {session:"Z2", reason};
@@ -1474,10 +1483,10 @@ function findExerciseById(id){
   return null;
 }
 let toastTimer = null;
-function showToast(msg, warn){
+function showToast(msg, warn, ms){
   const h = document.getElementById("toastHolder");
   h.innerHTML = `<div class="toast" style="${warn?'background:#8B0B20':''}">${esc(msg)}</div>`;
-  clearTimeout(toastTimer); toastTimer = setTimeout(()=>{ h.innerHTML=""; }, 2600);
+  clearTimeout(toastTimer); toastTimer = setTimeout(()=>{ h.innerHTML=""; }, ms||2600);
 }
 
 /* ============================================================
@@ -2073,6 +2082,13 @@ function logPastNow(){
   const f = STATE.pastForm; if(!f || !f.session || !f.date) return;
   if(f.date > isoDate(new Date())){ showToast("That date hasn't happened yet.", true); return; }
   const d = parseISO(f.date), s = f.session;
+  if(s==="Sick"){
+    if(isSickDay(f.date)){ showToast(`${fmtShort(d)} is already marked sick`, true); return; }
+    const rec = {id:newId("Sick"), v:2, date:f.date, dayOfWeek:DAY_NAMES[d.getDay()], sessionType:"Sick", tier:"N/A", completedAt:new Date().toISOString(), notes:null, setsCredited:{}, sleepBucket:null, loggedLater:true};
+    STATE.history = normalizeHistory([rec, ...STATE.history]); lsSet(LS_HIST, STATE.history);
+    persistRecord(rec).then(where=>showToast(`Marked ${DAY_NAMES[d.getDay()]}, ${fmtShort(d)} as sick${where==="cloud"?"":" (this device)"}. Pick another date to add more.`, false, 4000));
+    f.date = ""; render(); return;
+  }
   const tier = s==="Micro" ? "Emergency" : LIFTS.includes(s) ? f.tier : null;
   const place = s==="Micro" ? "home" : (LIFTS.includes(s) || s==="Interval") ? f.place : null;
   STATE.today = d; STATE.sleepChoice = null;
@@ -2088,11 +2104,11 @@ function renderLogPast(){
   const f = STATE.pastForm || (STATE.pastForm = {session:null, place:"gym", tier:"Full", date:""});
   const today = isoDate(new Date()), min = new Date(); min.setDate(min.getDate()-90);
   const step = (n, t, done) => `<div class="sectionLabel" style="display:flex;align-items:center;gap:8px">${done?`<span style="color:var(--green-bright);display:inline-flex">${icn('check')}</span>`:`<span class="stepNo">${n}</span>`}${t}</div>`;
-  const rows = ["A","B","C","Micro","Interval","Z2"].map(x=>{ const m = SESSION_META[x], on = f.session===x;
+  const rows = ["A","B","C","Micro","Interval","Z2","Sick"].map(x=>{ const m = SESSION_META[x], on = f.session===x;
     return `<button class="rowCard ${on?'picked':''}" onclick="setPast('session','${x}')"><div class="icon" style="background:${m.color}22;color:${m.color}">${icn(m.icon)}</div><div class="txt"><div class="t1">${m.label}</div><div class="t2">${m.sub}</div></div>${on?`<span style="color:var(--green-bright)">${icn('check')}</span>`:''}</button>`; }).join("");
   let b = `<button class="back" onclick="goto('dashboard')">${icn('chevLeft')} Back</button>
     <div style="font-size:22px;font-weight:800;margin-bottom:4px">Log a past session</div>
-    <div style="font-size:12px;color:var(--dim);margin-bottom:6px">Saved as prescribed. It counts toward the week it happened in.</div>`;
+    <div style="font-size:12px;color:var(--dim);margin-bottom:6px">Saved as prescribed. It counts toward the week it happened in. Sick days: pick Sick, then each date.</div>`;
   b += step(1, "What did you do?", !!f.session) + rows;
   if(!f.session) return b;
   let n = 2;
@@ -2267,8 +2283,25 @@ function progCall0(ex){
   return {cls, text, s1:c1?c1.w:null, s2:c2?c2.w:null, suggest:c1?c1.w:null};
 }
 
+/* Dec 2026 review: an empty lift counts every prescribed set, and a second lift on the same day is
+   usually a re-log. Both need a second tap to save. */
+function liftSaveOk(sessionType, tier, place, date){
+  const list = exercisesFor(sessionType, tier, place);
+  const anyReps = list.some(ex=>{ const v = STATE.logValues[ex.slot]||{}; return v.r1 || v.r2 || moreFilled(v).some(m=>String(m.r||"").trim()); });
+  const dup = STATE.history.some(h=>h.date===date && (LIFTS.includes(h.sessionType) || h.sessionType==="Micro"));
+  if(anyReps && !dup) return true;
+  const key = (anyReps?"":"e") + (dup?"d":"");
+  if(STATE._liftArm && STATE._liftArm.k===key && Date.now() - STATE._liftArm.t < 6000){ STATE._liftArm = null; return true; }
+  STATE._liftArm = {k:key, t:Date.now()};
+  const day = fmtShort(parseISO(date));
+  showToast(!anyReps && dup ? `No reps entered, and you already logged a lift on ${day}. Tap again to save anyway.`
+    : !anyReps ? "No reps entered, so every prescribed set would count. Tap again to save it that way."
+    : `You already logged a lift on ${day}. Tap again to save a second one.`, true, 5500);
+  return false;
+}
 function markComplete(){
   const {sessionType, tier, place} = STATE.activeSession;
+  if((LIFTS.includes(sessionType) || sessionType==="Micro") && !liftSaveOk(sessionType, tier, place, STATE.activeSession.date || isoDate(STATE.today))) return;
   const now = new Date(), wDate = STATE.activeSession.date || isoDate(STATE.today), wDay = parseISO(wDate);
   const logType = (LIFTS.includes(sessionType) && tier==="Emergency") ? "Micro" : sessionType;
   const rec = {id:newId(logType), v:2, date:wDate, dayOfWeek:DAY_NAMES[wDay.getDay()], sessionType:logType, tier:tier||"N/A", place:place||null,
@@ -2314,7 +2347,7 @@ function markComplete(){
   persistRecord(rec).then(where=>showToast((where==="cloud" ? "Saved" : "Saved on this device") + (rec.durationMin ? ` · ${rec.durationMin} min` : "")));
   offerMd(rec);
   dropDraft(STATE.draftKey, true); STATE.draftKey = null; STATE.today = new Date();
-  if(rec.sessionType!=="Rest") showSummary(rec); else goto("dashboard");
+  if(!isOff(rec)) showSummary(rec); else goto("dashboard");
 }
 function logSimple(type){
   const rec = {id:newId(type), v:2, date:isoDate(STATE.today), dayOfWeek:DAY_NAMES[STATE.today.getDay()], sessionType:type, tier:"N/A",
@@ -2405,6 +2438,7 @@ function carryover(ref){
   const prev = new Date(ref); prev.setDate(prev.getDate()-7);
   const out = {};
   if(!weekEntries(STATE.history, prev).length) return out;
+  if(weekStatus(STATE.history, prev).sickWeek) return out; /* a sick week isn't a missed week */
   const sets = weeklySets(STATE.history, prev);
   MUSCLES.forEach(m=>{ const t = weekTarget(m, prev), miss = round1(t - (sets[m.k]||0)); if(miss>0) out[m.k] = Math.min(miss, t); });
   return out;
@@ -2436,12 +2470,14 @@ function renderDashboard(){
   const liftCell = L => L ? (L.parts ? L.parts.map(k=>(PARTS[k]||{label:k}).label).join("+") : `Lift ${L.sessionType}`) : null, liftSub = L => L ? `${L.tier}${L.place==="home"?" · home":""}` : "";
   for(let i=0;i<(two?2:3);i++){ const L = st.lifts[i]; cells.push(weekCell(!!L, liftCell(L) || `Lift ${i+1}`, liftSub(L), "dumbbell")); }
   if(two) cells.push(weekCell(st.microCount>=MICRO_TARGET, "Micro", `${Math.min(st.microCount,MICRO_TARGET)}/${MICRO_TARGET}`, "home"));
-  cells.push(weekCell(st.intensityDone, st.interval || !st.z4Backup ? "Intervals" : "Z4 backup", st.homeIntervalShort ? "bike < 9 min Z4" : "", "flame"));
-  cells.push(weekCell(st.z2, "Z2 run", "", "wind"));
-  const minLifts = Math.min(st.liftCount, 2), minOk = st.liftCount>=2 && st.intensityDone && st.z2;
+  const sw = st.sickWeek && !st.intensityDone, sz = st.sickWeek && !st.z2;
+  cells.push(weekCell(st.intensityDone, st.interval || !st.z4Backup ? "Intervals" : "Z4 backup", sw ? "sick week" : st.homeIntervalShort ? "bike < 9 min Z4" : "", "flame"));
+  cells.push(weekCell(st.z2, "Z2 run", sz ? "sick week" : "", "wind"));
+  const minLifts = Math.min(st.liftCount, 2), minOk = st.liftCount>=2 && (st.intensityDone || st.sickWeek) && (st.z2 || st.sickWeek);
   const lastL = lastFullLift(STATE.history), dsl = daysSinceFullLift(STATE.history, STATE.today);
   const lastLine = lastL ? `<br>Last full lift: <b class="${dsl>=FULL_LIFT_MAX_DAYS?'warn':''}">Lift ${lastL.sessionType}, ${dsl===0?'today':dsl===1?'yesterday':dsl+' days ago'}</b>${dsl>=FULL_LIFT_MAX_DAYS?' · a full lift goes first now':''}${!two && st.microCount ? ` · ${st.microCount} micro session${st.microCount===1?'':'s'} this week (sets, not lifts)` : ''}` : "";
-  const minParts = [`${minLifts}/2 lifts`, `intervals ${st.intensityDone?'done':'not yet'}`, `Z2 ${st.z2?'done':'not yet'}`];
+  const minParts = [`${minLifts}/2 lifts`, `intervals ${st.intensityDone?'done':st.sickWeek?'excused':'not yet'}`, `Z2 ${st.z2?'done':st.sickWeek?'excused':'not yet'}`];
+  const sickLine = st.sickDays ? `<br><span style="color:#F9A8D4">${st.sickDays} sick day${st.sickDays===1?'':'s'} this week${st.sickWeek ? ': sick week, so intervals and Zone 2 aren\'t owed. Lift only if you feel up to it.' : '. Sick days never count as missed.'}</span>` : "";
   const timed = st.entries.filter(h=>h.durationMin), liftMin = timed.reduce((t,h)=>t+Number(h.durationMin||0),0);
   const timeLine = timed.length ? `<br>Lifting time this week: <b class="num">${liftMin} min</b> <span style="color:var(--faint)">(${timed.length} timed session${timed.length===1?"":"s"}, avg ${Math.round(liftMin/timed.length)} min)</span>` : "";
   const z2Line = `Zone 2 this week: <b class="num">${Math.round(st.z2Min)} min</b> <span style="color:var(--faint)">(runs, steady rows, Peloton, elliptical warm-ups · Attia's dose: 180)</span>`;
@@ -2469,8 +2505,8 @@ function renderDashboard(){
     <button class="rowCard" onclick="openLogPast()"><div class="icon" style="background:#D4A01722;color:#D4A017">${icn('history')}</div><div class="txt"><div class="t1">Log a session you already did</div><div class="t2">Forgot to mark one? Add it here.</div></div>${icn('chevRight')}</button>
     <button class="rowCard" onclick="startFlow()"><div class="icon" style="background:#C8102E22;color:#F87171">${icn('moon')}</div><div class="txt"><div class="t1">Not sure? Get today's call</div><div class="t2">Uses last night and what the week still owes</div></div>${icn('chevRight')}</button>
     <div class="sectionLabel">Where the week stands</div>
-    <div class="statline">${two?'Plan: 2 gym lifts + 2 micro sessions + intervals + Z2 · ':''}Minimum week (2 lifts + intervals + Z2 run): <b class="${minOk?'ok':'warn'}">${minOk?'met':minParts.join(' · ')}</b>${lastLine}<br>${z2Line}${timeLine}${specLine?`<br>${specLine}`:''}</div>
-    ${renderRunCard()}${renderErgCard()}${renderWeekCard()}${renderBackupCard()}
+    <div class="statline">${two?'Plan: 2 gym lifts + 2 micro sessions + intervals + Z2 · ':''}Minimum week (2 lifts + intervals + Z2 run): <b class="${minOk?'ok':'warn'}">${minOk?'met':minParts.join(' · ')}</b>${sickLine}${lastLine}<br>${z2Line}${timeLine}${specLine?`<br>${specLine}`:''}</div>
+    ${renderRunCard()}${renderErgCard()}${renderWeekCard()}${renderDupeCard()}${renderBackupCard()}
     ${renderProgramCard()}
     <div class="sectionLabel" style="display:flex;justify-content:space-between;align-items:center">Weekly sets <button class="linkBtn" onclick="goto('progress')">Week over week ${icn('chevRight')}</button></div>
     ${renderSetsPanel()}
@@ -2521,7 +2557,7 @@ function renderRecommend(){
     if(p==="home") b += `<div style="font-size:12px;color:var(--dim);margin:-6px 0 16px">${rec.session==="Interval" ? "Counts as the week's intensity session only with 9+ min in Zone 4+ on your Apple Watch. Log the Zone 4 time honestly." : "Home version: same slots and set credits, Bowflex at 52.5 all session, fixed 20s/30s, pull-up bar, couch. Logged separately from gym loads."}</div>`;
   }
   const ergAlt = ergAltHTML(rec);
-  if(rec.session==="Rest") b += `<button class="ghostBtn" onclick="logSimple('Rest')">Log rest day</button>`;
+  if(rec.session==="Rest" && !rec.sick) b += `<button class="ghostBtn" onclick="logSimple('Rest')">Log rest day</button>`;
   else if(rec.session==="Flex"){
     const st = weekStatus(STATE.history, STATE.today);
     if(!rec.weekDone){
@@ -2655,7 +2691,7 @@ function renderWorkout(){
   if(s==="Z2"){
     const st = weekStatus(STATE.history, STATE.today);
     const mode = STATE.runLog.mode || "run";
-    b += `<div class="optCard"><div class="t2" style="color:var(--soft)">Easy run, 30–45 min, HR ≤ 141 the whole way, or a steady row. On a lift day, start it at least 3 hours after lifting. Add the finisher if you want it: 3 × 3 min at HR 156+, 1 easy minute between.</div></div>
+    b += `<div class="optCard"><div class="t2" style="color:var(--soft)">Easy run, 30–45 min, HR ≤ ${z2Cap()} the whole way, or a steady row. On a lift day, start it at least 3 hours after lifting. Add the finisher if you want it: 3 × 3 min at HR 156+, 1 easy minute between.</div></div>
       <div class="tierRow"><button class="tierBtn ${mode==='run'?'on Short':''}" onclick="updateRun('mode','run');render()">Run</button><button class="tierBtn ${mode==='peloton'?'on Short':''}" onclick="updateRun('mode','peloton');render()">Peloton</button></div>`;
     if(!st.intensityDone) b += `<div class="callout red">${icn('flame')}<div class="t"><b>No intervals this week.</b> Finish the run with 3 × 3 min at HR 156+ (Z4), 1 easy minute between. Steer by HR, not pace. This counts as the week's intensity session.</div></div>
       <label class="chk"><input type="checkbox" id="z4Chk" ${STATE.runLog.z4Finish?'checked':''} onchange="updateRun('z4Finish',this.checked)"><span><b>I did the Z4 finish.</b></span></label>`;
@@ -2720,7 +2756,7 @@ function renderHistory(){
       extra += `<div class="meta">${esc(E.name)} · ${E.kind==="steady"?"steady (Z2)":E.kind==="test"?"2k benchmark":"intervals"}${E.timeSec?' · '+fmtTime(E.timeSec):''}${E.spm?' · '+esc(E.spm)+' spm':''}${E.avgHR?' · avg HR '+esc(E.avgHR):''}${E.maxHR?' · max '+esc(E.maxHR):''}${E.z4Sec?` · ${fmtTime(E.z4Sec)} at ${ergZ4()}+`:''}${E.rpe?' · effort '+esc(E.rpe)+'/10':''}${E.t2k?`<br><b>2k: ${fmtTime(E.t2k)}</b>`:''}${(E.reps||[]).some(Boolean)?`<br>Reps: ${E.reps.map((s,i)=>s?`${i+1}) ${fmtSplit(s)}`:'').filter(Boolean).join(' · ')}`:''}</div>`; }
     if(h.summary && h.summary.headline) extra += `<div class="meta" style="color:var(--text)">${esc(h.summary.headline)}</div>`;
     if(h.notes) extra += `<div class="meta">${esc(h.notes)}</div>`;
-    if(h.sessionType!=="Rest") extra += `<button class="miniLink" style="margin-top:10px;margin-right:6px" onclick="event.stopPropagation();saveMd('${h.id}')">${h.mdSavedAt?'✓ .md saved · save again':'⤓ Save .md'}</button>`;
+    if(!isOff(h)) extra += `<button class="miniLink" style="margin-top:10px;margin-right:6px" onclick="event.stopPropagation();saveMd('${h.id}')">${h.mdSavedAt?'✓ .md saved · save again':'⤓ Save .md'}</button>`;
     const armed = STATE.confirmDelete===h.id;
     extra += `<button class="miniLink" style="margin-top:10px;${armed?'background:#3D0F14;color:#fff;border-color:var(--red)':'color:var(--red-text)'}" onclick="event.stopPropagation();askDelete('${h.id}')">${armed?'Tap again to delete':'Delete entry'}</button>`;
     return `<div class="rowCard hist" style="flex-direction:column;align-items:stretch;cursor:pointer" onclick="toggleHistoryRow('${h.id}')">
@@ -2846,7 +2882,7 @@ function renderSettings(){
     <div class="setNote"><b style="color:var(--text)">${repBlock()==='str'?'Strength · 4–6':'Hypertrophy · 8–12'}</b> · week ${blockOf(STATE.today).week} of 4, to ${blockOf(STATE.today).end?fmtShort(blockOf(STATE.today).end):'—'}. Set by the program calendar: 4 weeks hypertrophy, then 4 weeks strength.</div>
     ${renderEquipSettings()}
     <div class="sectionLabel">Heart-rate zones (runs and the Watch)</div>
-    <div class="twoCol"><div class="inField"><label for="hrz2">Zone 2 cap</label><input id="hrz2" inputmode="numeric" value="${z2Cap()}" onchange="saveSettings({...STATE.settings, ergZ2HR:Number(this.value)||141}).then(render)"></div>
+    <div class="twoCol"><div class="inField"><label for="hrz2">Zone 2 cap</label><input id="hrz2" inputmode="numeric" value="${z2Cap()}" onchange="saveSettings({...STATE.settings, ergZ2HR:Number(this.value)||134}).then(render)"></div>
     <div class="inField"><label for="hrz4">Zone 4 floor</label><input id="hrz4" inputmode="numeric" value="${z4Floor()}" onchange="saveSettings({...STATE.settings, ergZ4HR:Number(this.value)||156}).then(render)"></div></div>
     <div class="setNote">Match your Apple Watch zones. Rowing has its own zones under Rowing.</div>
     <div class="sectionLabel">Interval timer</div>
@@ -2878,7 +2914,7 @@ function renderSettings(){
     <div class="setNote">${lb ? `Last JSON backup: ${fmtShort(new Date(lb))}.` : `No JSON backup yet.`} The home screen reminds you once a month.</div>
     <button class="rowCard" onclick="exportJSON()"><div class="icon" style="background:#4ADE8022;color:#4ADE80">${icn('download')}</div><div class="txt"><div class="t1">Export full backup (JSON)</div><div class="t2">Complete history, restorable here</div></div><div class="chev">${icn('chevRight')}</div></button>
     <div class="inField" style="margin-bottom:4px"><label for="jsonIn">Restore a JSON backup</label><input id="jsonIn" type="file" accept=".json,application/json" onchange="handleJSONRestore(this)" style="color:var(--soft);font-size:12px;padding:8px 0;background:none;border:none"></div>`;
-  const nWork = STATE.history.filter(h=>h.sessionType!=="Rest").length;
+  const nWork = STATE.history.filter(h=>!isOff(h)).length;
   const advanced = `<div class="sectionLabel">Spreadsheet</div>
     <button class="rowCard" onclick="exportCSV()"><div class="icon" style="background:#4ADE8022;color:#4ADE80">${icn('download')}</div><div class="txt"><div class="t1">Export CSV</div><div class="t2">Spreadsheet-friendly</div></div><div class="chev">${icn('chevRight')}</div></button>
     <div class="inField" style="margin-bottom:12px"><label for="csvIn">Import a Strong app CSV (Settings → Export Data)</label><input id="csvIn" type="file" accept=".csv" onchange="handleCSVImport(this)" style="color:var(--soft);font-size:12px;padding:8px 0;background:none;border:none"></div>
@@ -3752,13 +3788,13 @@ async function saveMd(id){
 }
 async function saveMdRange(days){
   const cut = new Date(); cut.setDate(cut.getDate()-days);
-  const recs = STATE.history.filter(h=>h.sessionType!=="Rest" && (days>9000 || parseISO(h.date)>=cut));
+  const recs = STATE.history.filter(h=>!isOff(h) && (days>9000 || parseISO(h.date)>=cut));
   if(!recs.length){ showToast("Nothing logged in that range", true); return; }
   const ok = await shareMdFiles(recs);
   if(ok){ const now = new Date().toISOString(); recs.forEach(r=>{ r.mdSavedAt = r.mdSavedAt || now; }); lsSet(LS_HIST, STATE.history); }
 }
 function offerMd(rec){ return; /* no post-workout file popup */
-  if(rec.sessionType==="Rest") return;
+  if(isOff(rec)) return;
   if(obsReady() && STATE.settings.obsAuto===true && obsSend(rec)) return;
   if(STATE.settings.mdOffer!==false || obsReady()) STATE.mdOffer = rec.id;
 }
@@ -3953,7 +3989,7 @@ function subFor(s){
   if(!homeOnly()) return (SESSION_META[s]||{}).sub || "";
   if(LIFTS.includes(s)) return travelOn() ? "Travel · hotel room, no equipment · suggested: " + partsLabel(partsSuggest()) : "Pick 1–3 body parts · suggested: " + partsLabel(partsSuggest());
   if(s==="Interval") return "Rower or Peloton · 6 × 3:00 hard / 1:00 easy";
-  if(s==="Z2") return "Easy run · 30–45 min · HR ≤ 141, or a steady row";
+  if(s==="Z2") return `Easy run · 30–45 min · HR ≤ ${z2Cap()}, or a steady row`;
   return (SESSION_META[s]||{}).sub || "";
 }
 function renderEquipSettings(){
@@ -3981,7 +4017,7 @@ function parseMdSettings(text){
   const m = String(text).match(/<!-- bg-settings (\{[\s\S]*?\}) -->/); if(!m) return null;
   try{ return JSON.parse(m[1]); }catch(e){ return null; }
 }
-function vaultPending(){ return STATE.history.filter(h=>h.sessionType!=="Rest" && !h.mdSavedAt); }
+function vaultPending(){ return STATE.history.filter(h=>!isOff(h) && !h.mdSavedAt); }
 async function vaultSaveAll(){ return; }
 async function vaultSaveSettings(){ return; }
 async function shareRawFiles(files){
@@ -4052,10 +4088,17 @@ LIFT_IDS.add(HOME_SPEC_C.id); PROG["hspecb-chestpress"] = {hyp:[8,15],inc:0};
 function homeSpecEx(sp, st){ if(!sp.homeEx) return null; if(st==="C" && sp.homeEx.id==="hspec-chest" && hasEq("bench")) return {...HOME_SPEC_C}; return equipEx(sp.homeEx); }
 /* One-time switch from the previous owner's settings to the current owner's (Dec 2026 review). */
 const OWNER_V = 1; let _ownerMigrating = false;
+/* Dec 2026 review: Zone 2 cap 141 -> 134 (about 80% of max HR). A cap he set to anything else is kept. */
+const Z2_V = 2;
+function z2Migrate(){
+  if(_ownerMigrating || STATE.settings.ownerV!==OWNER_V || STATE.settings.z2V===Z2_V) return;
+  const cur = Number(STATE.settings.ergZ2HR) || 141;
+  saveSettings({...STATE.settings, z2V:Z2_V, ergZ2HR: cur===141 ? 134 : cur}, cur===141 ? "Zone 2 cap is now 134 (Settings → Training)" : undefined).then(softRender);
+}
 function ownerMigrate(){
-  if(_ownerMigrating || STATE.settings.ownerV===OWNER_V) return;
+  if(_ownerMigrating || STATE.settings.ownerV===OWNER_V) return z2Migrate();
   _ownerMigrating = true;
-  saveSettings({...STATE.settings, ownerV:OWNER_V, weekPlan:"2", specTarget:"none", specStart:null, ergZ2HR:141, ergZ4HR:156, trainAt:"home", ergPerWeek:2, ergLevel:STATE.settings.ergLevel||"some"}, "Your settings are in place").then(()=>{ _ownerMigrating = false; render(); });
+  saveSettings({...STATE.settings, ownerV:OWNER_V, z2V:Z2_V, weekPlan:"2", specTarget:"none", specStart:null, ergZ2HR:134, ergZ4HR:156, trainAt:"home", ergPerWeek:2, ergLevel:STATE.settings.ergLevel||"some"}, "Your settings are in place").then(()=>{ _ownerMigrating = false; render(); });
 }
 
 /* ============================================================
@@ -4248,17 +4291,22 @@ function liftSummary(rec){
   const lines = items.map(i=>`${i.pr?"🏅 ":i.status==="up"?"▲ ":i.status==="down"?"▼ ":i.status==="same"?"= ":"• "}${i.name}: ${i.today}${i.last?` (last ${fmtShort(parseISO(i.lastDate))}: ${i.last})`:" (first log)"}`);
   /* Trend: load on the same exercises as today, against your last 3 sessions of that body part */
   const trend = [];
-  const volOn = (h, ids)=>(h.exercises||[]).filter(e=>ids.includes(e.id)).reduce((v,e)=>v+exSets(e).reduce((a,[w,r])=>a+(w?w*r:r*0),0),0);
-  const repsOn = (h, ids)=>(h.exercises||[]).filter(e=>ids.includes(e.id)).reduce((v,e)=>v+exSets(e).reduce((a,[,r])=>a+r,0),0);
+  /* Each exercise is compared only with past sessions that included it (with weight, for load), so a short
+     or bodyweight-only session can't drag the average down (Dec 2026 review: the "+89% back" line). */
+  const exOf = (h, id)=>(h.exercises||[]).find(e=>e.id===id);
+  const wVol = e=>e ? exSets(e).reduce((a,[w,r])=>a+(w?w*r:0),0) : 0;
+  const rTot = e=>e ? exSets(e).reduce((a,[,r])=>a+r,0) : 0;
   (rec.parts||[]).forEach(k=>{
     const ids = (rec.exercises||[]).filter(e=>partOfEx(e)===k && exSets(e).length).map(e=>e.id);
     const hist = STATE.history.filter(h=>h.parts && h.parts.includes(k) && h.id!==rec.id && h.date<=rec.date && (h.exercises||[]).some(e=>ids.includes(e.id))).slice(0,3);
     if(!hist.length) return;
-    const shared = ids.filter(id=>hist.some(h=>(h.exercises||[]).some(e=>e.id===id)));
-    const now = volOn(rec, shared), avg = hist.reduce((a,h)=>a+volOn(h,shared),0)/hist.length;
-    const nowR = repsOn(rec, shared), avgR = hist.reduce((a,h)=>a+repsOn(h,shared),0)/hist.length;
-    if(avg>0 && now>0){ const pct = Math.round((now-avg)/avg*100); trend.push(`${PARTS[k].label}: ${pct>=0?"+":""}${pct}% load on the same exercises vs your last ${hist.length} ${PARTS[k].label.toLowerCase()} session${hist.length===1?"":"s"}.`); }
-    else if(avgR>0 && nowR>0){ const pct = Math.round((nowR-avgR)/avgR*100); trend.push(`${PARTS[k].label}: ${pct>=0?"+":""}${pct}% reps on the same exercises vs your last ${hist.length} ${PARTS[k].label.toLowerCase()} session${hist.length===1?"":"s"}.`); }
+    let now = 0, avg = 0, nowR = 0, avgR = 0; const usedW = new Set(), usedR = new Set();
+    ids.forEach(id=>{ const t = wVol(exOf(rec,id)); const past = hist.filter(h=>wVol(exOf(h,id))>0);
+      if(t>0 && past.length){ now += t; avg += past.reduce((a,h)=>a+wVol(exOf(h,id)),0)/past.length; past.forEach(h=>usedW.add(h.id)); } });
+    ids.forEach(id=>{ const t = rTot(exOf(rec,id)); const past = hist.filter(h=>rTot(exOf(h,id))>0);
+      if(t>0 && past.length){ nowR += t; avgR += past.reduce((a,h)=>a+rTot(exOf(h,id)),0)/past.length; past.forEach(h=>usedR.add(h.id)); } });
+    if(avg>0 && now>0){ const n = usedW.size, pct = Math.round((now-avg)/avg*100); trend.push(`${PARTS[k].label}: ${pct>=0?"+":""}${pct}% load on the same exercises vs your last ${n} ${PARTS[k].label.toLowerCase()} session${n===1?"":"s"}.`); }
+    else if(avgR>0 && nowR>0){ const n = usedR.size, pct = Math.round((nowR-avgR)/avgR*100); trend.push(`${PARTS[k].label}: ${pct>=0?"+":""}${pct}% reps on the same exercises vs your last ${n} ${PARTS[k].label.toLowerCase()} session${n===1?"":"s"}.`); }
   });
   return {kind:"lift", headline, lines, trend, stats:{sets, volume:Math.round(vol), duration:rec.durationMin||null, up, same, down, prs}, items};
 }
@@ -4331,7 +4379,7 @@ function renderSummary(){
 
 /* ---- Week in review ---- */
 function weekRecap(ref){
-  const es = weekEntries(STATE.history, ref).filter(h=>h.sessionType!=="Rest"), st = weekStatus(STATE.history, ref), sets = weeklySets(STATE.history, ref);
+  const es = weekEntries(STATE.history, ref).filter(h=>!isOff(h)), st = weekStatus(STATE.history, ref), sets = weeklySets(STATE.history, ref);
   let min = 0; es.forEach(h=>{ const m = recMinutes(h); if(m) min += m.min; });
   const lifts = es.filter(h=>h.exercises && h.exercises.length);
   const hard = Object.values(sets).reduce((a,b)=>a+b,0), vol = lifts.reduce((a,h)=>a+sessionVolume(h),0);
@@ -4472,23 +4520,23 @@ function trStrength(fromIso){
   return out;
 }
 function renderTrends(){
-  const n = STATE.trWeeks || 12, weeks = weeksBack(n), fromIso = isoDate(weeks[0]), z2 = (STATE.settings.ergZ2HR||141);
+  const n = STATE.trWeeks || 12, weeks = weeksBack(n), fromIso = isoDate(weeks[0]), z2 = (STATE.settings.ergZ2HR||134);
   const toggle = `<div class="kindToggle" style="margin-bottom:14px">${[12,26,52].map(k=>`<button class="tierBtn ${n===k?'on Short':''}" onclick="STATE.trWeeks=${k};render()">${k} weeks</button>`).join("")}</div>`;
 
   /* 1. Consistency */
-  const W = weeks.map(ws=>{ const st = weekStatus(STATE.history, ws), es = weekEntries(STATE.history, ws).filter(h=>h.sessionType!=="Rest");
-    return {ws, met: st.liftCount>=2 && st.intensityDone && st.z2, any: es.length>0, cur: isoDate(ws)===isoDate(weekStartMon(STATE.today))}; });
-  const full = W.filter(w=>!w.cur), logged = full.filter(w=>w.any), met = full.filter(w=>w.met).length;
+  const W = weeks.map(ws=>{ const st = weekStatus(STATE.history, ws), es = weekEntries(STATE.history, ws).filter(h=>!isOff(h));
+    return {ws, sick: st.sickWeek, met: st.liftCount>=2 && st.intensityDone && st.z2, any: es.length>0, cur: isoDate(ws)===isoDate(weekStartMon(STATE.today))}; });
+  const full = W.filter(w=>!w.cur && !(w.sick && !w.met)), logged = full.filter(w=>w.any), met = full.filter(w=>w.met).length;
   const firstLogged = W.findIndex(w=>w.any), counted = firstLogged<0 ? [] : full.slice(Math.min(firstLogged, full.length));
   const metC = counted.filter(w=>w.met).length;
-  const sq = W.map(w=>`<div title="${fmtShort(w.ws)}" style="aspect-ratio:1;border-radius:4px;${w.cur?'border:1.5px dashed var(--soft)':''};background:${w.met?'var(--green)':w.any?'#4B5260':'transparent'};${!w.met&&!w.any&&!w.cur?'border:1px solid var(--border)':''}"></div>`).join("");
+  const sq = W.map(w=>`<div title="${fmtShort(w.ws)}" style="aspect-ratio:1;border-radius:4px;${w.cur?'border:1.5px dashed var(--soft)':''};background:${w.met?'var(--green)':w.sick?'#F472B6':w.any?'#4B5260':'transparent'};${!w.met&&!w.any&&!w.sick&&!w.cur?'border:1px solid var(--border)':''}"></div>`).join("");
   let b = `<button class="back" onclick="goto('insights')">${icn('chevLeft')} Back</button>
     <div style="font-size:22px;font-weight:800;margin-bottom:4px">Long-term trends</div>
     <div style="font-size:12px;color:var(--dim);margin-bottom:12px;line-height:1.5">The question is whether you're holding your baseline. Each card says up, holding or slipping.</div>${toggle}`;
   b += `<div class="sectionLabel">1 · Consistency</div><div class="panel">
     <div class="sumHead" style="margin:0 0 10px">${counted.length ? `Minimum week met <b>${metC} of ${counted.length}</b> full weeks${counted.length<full.length?" since you started logging":""}.` : "Starts once a full week is logged."}</div>
     <div style="display:grid;grid-template-columns:repeat(${Math.min(n,13)},1fr);gap:4px">${sq}</div>
-    <div class="panelNote" style="margin-top:8px">Green: 2 lift days, intervals and Zone 2 all done. Grey: trained but short. Dashed: this week. ${counted.length>=4 ? (metC/counted.length>=0.75 ? "Three weeks in four or better is the level that holds fitness." : "Below three weeks in four, fitness drifts. The fix is usually the second lift day or the steady row, not more effort.") : ""}</div></div>`;
+    <div class="panelNote" style="margin-top:8px">Green: 2 lift days, intervals and Zone 2 all done. Grey: trained but short. Pink: sick week (2+ sick days), left out of the count. Dashed: this week. ${counted.length>=4 ? (metC/counted.length>=0.75 ? "Three weeks in four or better is the level that holds fitness." : "Below three weeks in four, fitness drifts. The fix is usually the second lift day or the steady row, not more effort.") : ""}</div></div>`;
 
   /* 2. Cardio fitness: steady-row split at Zone 2 HR */
   const steady = STATE.history.filter(h=>h.erg && h.erg.kind==="steady" && h.erg.avgSplit && h.date>=fromIso).sort((a,c)=>a.date.localeCompare(c.date));
@@ -4624,7 +4672,8 @@ function renderRunCard(){
       return `<button class="ergCard" style="border-color:#F9731655" onclick="goto('half')"><div class="txt" style="flex:1"><div class="t1">Half marathon · ${w} week${w===1?"":"s"} to go</div><div class="t2">${done} of 5 runs done this week${next>=0?` · next: ${esc(runs[next].name)}`:" · week complete"}</div></div>${icn('chevRight')}</button>`; }
   }
   const pick = runWeekPick(), wk = pick && RUN_LIB.find(x=>x.id===pick);
-  return `<button class="ergCard" style="border-color:#F9731655" onclick="goto('runLib')"><div class="txt" style="flex:1"><div class="t1">Intervals${wk?`: ${esc(wk.name)}`:""}</div><div class="t2">${wk ? `${Math.round(segsDuration(wk.segs())/60)} min on the treadmill · tap to preview or change` : "Pick this week's treadmill workout from your library"}</div></div>${icn('chevRight')}</button>`;
+  const noT = wk ? `<button class="miniLink" style="margin:-4px 0 10px" onclick="STATE.runPrev={lib:'${wk.id}'};runLogNoTimer()">Did it already? Log without timer</button>` : "";
+  return noT.length ? `<button class="ergCard" style="border-color:#F9731655" onclick="goto('runLib')"><div class="txt" style="flex:1"><div class="t1">Intervals: ${esc(wk.name)}</div><div class="t2">${Math.round(segsDuration(wk.segs())/60)} min on the treadmill · tap to preview or change</div></div>${icn('chevRight')}</button>${noT}` : `<button class="ergCard" style="border-color:#F9731655" onclick="goto('runLib')"><div class="txt" style="flex:1"><div class="t1">Intervals${wk?`: ${esc(wk.name)}`:""}</div><div class="t2">${wk ? `${Math.round(segsDuration(wk.segs())/60)} min on the treadmill · tap to preview or change` : "Pick this week's treadmill workout from your library"}</div></div>${icn('chevRight')}</button>`;
 }
 function runWeekKey(){ return isoDate(weekStartMon(STATE.today)); }
 function runWeekPick(){ return (STATE.settings.runPick||{})[runWeekKey()] || null; }
@@ -4665,6 +4714,7 @@ function renderRunPrev(){
     const work = D.segs.filter(s=>s.k==="work").length, min = Math.round(segsDuration(D.segs)/60);
     b += `<div style="font-size:13px;color:var(--dim);margin-bottom:10px">${min} min · ${work} hard effort${work===1?"":"s"} · treadmill speeds shown${D.note?`<br>${esc(D.note)}`:""}</div>
       <button class="primaryBtn" style="background:var(--orange,#F97316);margin-bottom:8px" onclick="runStart()">Start on the treadmill ${icn('chevRight')}</button>
+      <button class="ghostBtn" style="margin-bottom:8px" onclick="runLogNoTimer()">Log without timer</button>
       ${D.lib ? `<button class="ghostBtn" style="margin-bottom:14px" onclick="runPickFor('${D.lib}')">${runWeekPick()===D.lib?"✓ This week's intervals":"Use for this week's interval day"}</button>` : ""}
       ${segRowsHTML(D.segs)}`;
   } else {
@@ -4685,6 +4735,17 @@ function runTick(){ clearInterval(STATE._runIv); STATE._runIv = setInterval(()=>
   if(!c.R.paused && c.left<=0) runNext(); else { const el = document.getElementById("rtLeft"); if(el) el.textContent = rpFmt(c.left); const pb = document.getElementById("rtBar"); if(pb) pb.style.width = (100*(1 - c.left/c.s.sec)).toFixed(1)+"%"; } }, 250); }
 function runNext(){ const R = STATE.runT; if(!R) return; if(R.i >= R.segs.length-1){ runFinish(); return; } R.i++; R.segStart = Date.now(); lsSet(RUN_LS, R); try{ navigator.vibrate && navigator.vibrate([120,80,120]); }catch(e){} render(); }
 function runPause(){ const R = STATE.runT; if(!R) return; if(R.paused){ R.segStart += Date.now() - R.paused; R.paused = null; } else R.paused = Date.now(); lsSet(RUN_LS, R); render(); }
+/* Log a treadmill workout without running the timer (Dec 2026 review). */
+function runLogNoTimer(){ const D = runPrevDef(); if(!D || !D.segs) return;
+  const now = Date.now();
+  STATE.runT = {name:D.name, lib:D.lib||null, plan:D.plan||null, segs:D.segs.map(s=>({...s, sec:segSec(s), mphT:segMph(s)})), i:0, segStart:now, t0:now, endAt:now, paused:null, noTimer:true};
+  STATE.runChkV = {}; STATE.runChk = {noTimer:true}; goto("runChk"); }
+/* Minutes for the log: the timer when it ran at least half the plan, otherwise the planned total. */
+function runMinDefault(R){
+  const plan = R.segs.reduce((a,s)=>a+(s.sec||0),0), sec = Math.round(((R.endAt||Date.now()) - R.t0)/1000);
+  const useTimer = !R.noTimer && plan>0 && sec >= plan*0.5;
+  return {min: Math.max(1, Math.round((useTimer ? sec : plan)/60)), fromTimer: useTimer, sec, plan};
+}
 function runFinish(){ const R = STATE.runT; if(!R) return; clearInterval(STATE._runIv); runWake(false); R.endAt = Date.now(); lsSet(RUN_LS, R); STATE.runChk = {fromTimer:true}; goto("runChk"); }
 function runQuit(){ if(!confirmSoft()) return; clearInterval(STATE._runIv); runWake(false); STATE.runT = null; lsSet(RUN_LS, null); goto("dashboard"); }
 function confirmSoft(){ const R = STATE.runT; return !R || R.i < 2 || (STATE._quitArm && Date.now() - STATE._quitArm < 4000) || (STATE._quitArm = Date.now(), showToast("Tap End again to discard this run", true), false); }
@@ -4713,8 +4774,11 @@ function renderRunChk(){
   const v = STATE.runChkV = STATE.runChkV || {};
   let b = `<div style="font-size:22px;font-weight:800;margin-bottom:4px">${esc(name)}: how did it go?</div>`;
   if(R){
-    const sec = Math.round(((R.endAt||Date.now()) - R.t0)/1000);
-    b += `<div style="font-size:13px;color:var(--dim);margin-bottom:12px">${rpFmt(sec)} on the clock. Enter the treadmill speed you actually held for each pace (mph, or a pace like 6:40). Leave the target if you hit it.</div>`;
+    const md = runMinDefault(R);
+    if(v.min==null) v.min = String(md.min);
+    b += `<div style="font-size:13px;color:var(--dim);margin-bottom:12px">${R.noTimer ? "Logged without the timer." : `${rpFmt(md.sec)} on the clock.`} Enter the treadmill speed you actually held for each pace (mph, or a pace like 6:40). Leave the target if you hit it.</div>
+      <label class="formLbl" for="rc_min">Minutes ${md.fromTimer ? "(from the timer)" : `<span style="color:var(--gold)">(planned, change if different)</span>`}</label><input class="inp" id="rc_min" inputmode="decimal" value="${esc(v.min)}" oninput="STATE.runChkV.min=this.value">
+      ${R.noTimer ? `<label class="formLbl" for="rc_date">Date</label><input class="inp" id="rc_date" type="date" max="${isoDate(new Date())}" value="${esc(v.date||isoDate(new Date()))}" oninput="STATE.runChkV.date=this.value">` : ""}`;
     b += keys.map(k=>{ const t = runPaceOf(k);
       return `<label class="formLbl" for="rc_${k}">${esc(RUN_PACE_LBL[k])} pace · target ${rpMph(t)} mph (${rpFmt(t)}/mi)</label><input class="inp" id="rc_${k}" inputmode="decimal" value="${esc(v[k]!=null?v[k]:rpMph(t))}" oninput="STATE.runChkV['${k}']=this.value">`; }).join("");
     if(!keys.length) b += `<div class="finding">This workout runs on fixed speeds, so there are no paces to check. Log how it felt.</div>`;
@@ -4734,15 +4798,18 @@ function parseSpeedIn(x){ x = String(x||"").trim(); if(!x) return null; if(x.inc
 function runVerdict(target, actual){ if(!target || !actual) return null; const d = (target - actual)/target*100; return d > 2 ? "ahead" : d < -2 ? "behind" : "on"; }
 async function runSave(){
   const R = STATE.runT, v = STATE.runChkV || {}, D = R ? null : runPrevDef();
-  const date = R ? isoDate(new Date()) : (v.date || isoDate(STATE.today)), d = parseISO(date);
+  const date = R ? (R.noTimer && v.date ? v.date : isoDate(new Date())) : (v.date || isoDate(STATE.today)), d = parseISO(date);
+  if(date > isoDate(new Date())){ showToast("That date hasn't happened yet.", true); return; }
   const plan = R ? R.plan : D && D.plan, planRef = plan ? `half-${STATE.settings.half.race}-w${plan.w}-${plan.i}` : null;
   const kind = R ? "speed" : D.run.type;
   const rec = {id:newId("Run"), v:2, date, dayOfWeek:DAY_NAMES[d.getDay()], tier:"N/A", completedAt:new Date().toISOString(), notes:null, setsCredited:{},
     sleepBucket: STATE.sleepChoice ? STATE.sleepChoice.label : null};
   rec.run = {name: R ? R.name : D.name, lib: R ? R.lib : null, planRef, kind, rpe: v.rpe||null, avgHR: Number(v.hr)||null};
   if(R){
-    const sec = Math.round(((R.endAt||Date.now()) - R.t0)/1000);
-    rec.sessionType = "Interval"; rec.place = "treadmill"; rec.durationMin = Math.round(sec/60);
+    const md = runMinDefault(R), um = parseFloat(v.min), min = um>=1 && um<=240 ? um : md.min, sec = Math.round(min*60);
+    rec.sessionType = "Interval"; rec.place = "treadmill"; rec.durationMin = Math.round(min);
+    if(R.noTimer || !md.fromTimer) rec.run.timer = R.noTimer ? "none" : "short";
+    if(R.noTimer && date !== isoDate(new Date())) rec.loggedLater = true;
     const keys = [...new Set(R.segs.filter(s=>s.k==="work" && s.p && !s.mph).map(s=>s.p))].filter(k=>k!=="best");
     rec.run.paces = {}; keys.forEach(k=>{ const t = runPaceOf(k), a = parseSpeedIn(v[k]!=null ? v[k] : rpMph(t)) || t; rec.run.paces[k] = {t, a, v: runVerdict(t, a)}; });
     rec.run.workSec = R.segs.filter(s=>s.k==="work").reduce((a,s)=>a+s.sec,0);
@@ -4886,8 +4953,27 @@ async function saveEditRec(){
   const where = await persistRecord(r); showToast(where==="cloud" ? "Changes saved" : "Changes saved on this device");
   goto("history");
 }
-function editBtn(h){ return `<button class="miniLink" style="margin:0 0 8px" onclick="event.stopPropagation();editRec('${h.id}')">✎ Edit workout or date</button>`; }
+function editBtn(h){ if(h.sessionType==="Sick") return ""; return `<button class="miniLink" style="margin:0 0 8px" onclick="event.stopPropagation();editRec('${h.id}')">✎ Edit workout or date</button>`; }
 
+/* ---- empty lift entries next to a real lift on the same day (re-logs) ---- */
+function emptyLiftDupes(){
+  const isL = h=>LIFTS.includes(h.sessionType) || h.sessionType==="Micro";
+  return STATE.history.filter(h=>isL(h) && h.assumedPrescribed && !(h.exercises||[]).length
+    && STATE.history.some(o=>o.id!==h.id && o.date===h.date && isL(o) && (o.exercises||[]).length));
+}
+function renderDupeCard(){
+  const d = emptyLiftDupes(); if(!d.length) return "";
+  const one = d.length===1, dates = [...new Set(d.map(h=>fmtShort(parseISO(h.date))))].join(", ");
+  const sets = Math.round(d.reduce((a,h)=>a+Object.values(h.setsCredited||{}).reduce((x,y)=>x+(Number(y)||0),0),0));
+  return `<div class="callout gold">${icn('alert')}<div class="t"><b>${d.length} empty lift ${one?'entry':'entries'} on ${esc(dates)}.</b> No exercises were entered, so ${one?'it counts':'they count'} ${sets} prescribed sets on top of the real lift that day.
+    <div style="display:flex;gap:8px;margin-top:8px"><button class="miniLink" onclick="dupeDelete()">${STATE.dupeArm?'Tap again to delete':`Delete the empty ${one?'entry':'entries'}`}</button></div></div></div>`;
+}
+async function dupeDelete(){
+  if(!STATE.dupeArm){ STATE.dupeArm = true; render(); setTimeout(()=>{ if(STATE.dupeArm){ STATE.dupeArm = false; softRender(); } }, 4000); return; }
+  STATE.dupeArm = false; const d = emptyLiftDupes();
+  for(const h of d) await deleteRecord(h.id);
+  showToast(`Deleted ${d.length} empty ${d.length===1?'entry':'entries'}`); render();
+}
 /* ---- monthly backup reminder ---- */
 function renderBackupCard(){
   const last = STATE.settings.lastBackup, days = last ? Math.floor((Date.now() - new Date(last))/86400000) : 999;
@@ -4908,7 +4994,7 @@ function obsMigrate(){ if(STATE.settings.obsOffV) return; saveSettings({...STATE
 
 /* ---- "Run": the usual ~4-mile run, logged with distance, time, avg and max HR, optional finisher ---- */
 function z4Floor(){ return STATE.settings.ergZ4HR || 156; }
-function z2Cap(){ return STATE.settings.ergZ2HR || 141; }
+function z2Cap(){ return STATE.settings.ergZ2HR || 134; }
 function renderRunStd(){
   const v = STATE.runStd = STATE.runStd || {date:isoDate(STATE.today), mi:"", min:"", hr:"", max:"", fin:false};
   const pace = parseFloat(v.min)>0 && parseFloat(v.mi)>0 ? rpFmt(parseFloat(v.min)*60/parseFloat(v.mi)) : null;
@@ -4965,9 +5051,18 @@ function drinksN(){ const d = lastNight().drinks; return d===true ? 2 : Math.max
 function drinkChips(){ const d = drinksN(); return `<div class="nightStrip" role="group" aria-label="Drinks last night"><span class="nl">Drinks</span>${[0,1,2,3].map(k=>`<button class="nChip ${k?'drk':''} ${(k===3?d>=3:d===k)?'on':''}" aria-pressed="${k===3?d>=3:d===k}" onclick="setNight('drinks', ${k})">${k===3?'3+':k}</button>`).join("")}</div>`; }
 const DRINK_SHORT = ["", "1 drink: train as planned.", "2 drinks: intervals wait a day.", "3+ drinks: intervals wait and lifts drop a tier."];
 const NIGHT_CHIPS = [["7plus","7+ h"],["6to7","6–7"],["5to6a","5–6"],["4to5","4–5"],["under4","< 4"]];
+function sickToday(){ return STATE.history.find(h=>h.date===isoDate(new Date()) && h.sessionType==="Sick") || null; }
+async function toggleSickToday(){
+  const cur = sickToday();
+  if(cur){ await deleteRecord(cur.id); showToast("Sick mark removed"); render(); return; }
+  const d = new Date(), rec = {id:newId("Sick"), v:2, date:isoDate(d), dayOfWeek:DAY_NAMES[d.getDay()], sessionType:"Sick", tier:"N/A", completedAt:d.toISOString(), notes:null, setsCredited:{}, sleepBucket:null};
+  STATE.history = normalizeHistory([rec, ...STATE.history]); lsSet(LS_HIST, STATE.history);
+  const where = await persistRecord(rec); showToast(where==="cloud" ? "Marked sick today" : "Marked sick today (this device)"); render();
+}
 function renderNightStrip(){
-  const n = lastNight(), s = nightSleep();
-  return `<div class="sectionLabel">Last night</div><div class="nightStrip" role="group" aria-label="Last night">${NIGHT_CHIPS.map(([id,l])=>`<button class="nChip ${n.sleepId===id?'on':''}" aria-pressed="${n.sleepId===id}" onclick="setNight('sleepId','${id}')">${l}</button>`).join("")}</div>${drinkChips()}
+  const n = lastNight(), s = nightSleep(), sk = !!sickToday();
+  return `<div class="sectionLabel">Last night</div><div class="nightStrip" role="group" aria-label="Sick"><span class="nl">Today</span><button class="nChip sick ${sk?'on':''}" aria-pressed="${sk}" onclick="toggleSickToday()">${sk?'✓ Sick today':'Sick today'}</button></div><div class="nightStrip" role="group" aria-label="Last night">${NIGHT_CHIPS.map(([id,l])=>`<button class="nChip ${n.sleepId===id?'on':''}" aria-pressed="${n.sleepId===id}" onclick="setNight('sleepId','${id}')">${l}</button>`).join("")}</div>${drinkChips()}
+    ${sk ? `<div class="nightNote" style="color:#F9A8D4">Marked sick: rest today. It won't count as missed, and this morning stays out of your readiness baseline. Tap again to undo.</div>` : ''}
     <div class="nightNote">${s ? `Sleep ${esc(s.label)}: ${esc(s.note)}` : `Tap your sleep, or paste it from Health: it sets the lift tier for whatever you pick.`}${drinksN() ? ` ${DRINK_SHORT[Math.min(3,drinksN())]}` : ``}</div>
     ${renderReadyCard()}`;
 }
@@ -4977,6 +5072,14 @@ const DRINK_NOTE = {
   Run: "Drinks last night: keep it easy and skip the finisher. HR runs higher than usual.",
   other: "Drinks last night: lift as planned, but stop every set 2–3 reps short and skip rep-max attempts."
 };
+/* After a sick streak: the first 2 training sessions are eased (within 14 days of the last sick day). */
+function backFromSick(){
+  const t = isoDate(new Date()); if(isSickDay(t)) return null;
+  const last = STATE.history.filter(h=>h.sessionType==="Sick" && h.date<t).map(h=>h.date).sort().pop(); if(!last) return null;
+  if((parseISO(t) - parseISO(last))/864e5 > 14) return null;
+  const done = new Set(STATE.history.filter(h=>!isOff(h) && h.date>last && h.date<t).map(h=>h.id)).size + (STATE.history.some(h=>!isOff(h) && h.date===t) ? 1 : 0);
+  return done < 2 ? {last, done: Math.min(done, 1)} : null;
+}
 /* How last night (drinks + readiness) changes a session. Hand-picked sessions get notes only. */
 function dayAdjust(session){
   const n = drinksN(), R = readiness(isoDate(new Date())), notes = []; let move = false, tierDrop = false;
@@ -4988,6 +5091,11 @@ function dayAdjust(session){
   if(n>=2 && session==="Interval"){ move = true; notes.push(`${n>=3?"3+":"2"} drinks last night: intervals move to another day. Alcohol raises heart rate and blunts top-end effort for about a day. Expect HR 5–10 beats higher at the same pace.`); }
   else if(n>=1 && (session==="Z2" || session==="Run")) notes.push(`${n>=3?"3+ drinks":n+" drink"+(n>1?"s":"")} last night: go by the heart-rate cap, not pace${session==="Run"?", and skip the finisher":""}.`);
   else if(n===1 && session==="Interval") notes.push("1 drink last night: fine to do intervals.");
+  const bk = backFromSick();
+  if(bk){ const left = 2 - bk.done;
+    if(lift){ tierDrop = true; notes.push(`Back from being sick (last sick day ${fmtShort(parseISO(bk.last))}): one tier lighter for your first 2 sessions back. ${left===2?"This is the first.":"This is the second."}`); }
+    else if(session==="Interval"){ move = true; notes.push(`Back from being sick (last sick day ${fmtShort(parseISO(bk.last))}): intervals move later in the week. Ease in with ${left===2?"2 easier sessions":"1 more easier session"} first.`); }
+    else if(session==="Z2" || session==="Run" || session==="LongRun") notes.push(`Back from being sick: keep it easy and skip any finisher. ${left===2?"First":"Second"} of 2 easier sessions.`); }
   if(lift && n>=3){ tierDrop = true; notes.push("3+ drinks last night: one tier lighter, and stop every set 2–3 reps short."); }
   else if(lift && n===2) notes.push("2 drinks last night: lift as planned, but stop every set 2–3 reps short and skip rep-max attempts.");
   return {notes, move, tierDrop};
@@ -5001,8 +5109,16 @@ function dayAdjust(session){
     if(adj.move){ out.session = "Z2"; out.reason.unshift("Today becomes easy Zone 2; the intervals take another day this week."); }
     return out;
   }; }
+{ const _gs = getRecommendation; getRecommendation = function(today, history){
+    const iso = isoDate(today);
+    if(isSickDay(iso, history)) return {session:"Rest", sick:true, reason:["Marked sick today: rest. Today doesn't count as missed.", "When you're back, the first 2 sessions are eased: lifts one tier lighter, intervals later in the week."]};
+    const r = _gs(today, history); if(!r) return r;
+    const st = weekStatus(history, today);
+    if(st.sickWeek) return {...r, reason:[`Sick week (${st.sickDays} sick days): intervals and Zone 2 aren't owed this week. Lifts only if you feel up to it.`, ...(r.reason||[]).filter(x=>!/^Week complete|^Lifts and intensity are done|Z2 run (is|stays) (still )?owed|Z2 run stacks/.test(x))]};
+    return r;
+  }; }
 { const _pr = persistRecord; persistRecord = function(rec){
-    try{ if(rec && rec.drinks===undefined && rec.date===isoDate(new Date()) && drinksN() && rec.sessionType!=="Rest"){ rec.drinks = drinksN(); lsSet(LS_HIST, STATE.history); } }catch(e){}
+    try{ if(rec && rec.drinks===undefined && rec.date===isoDate(new Date()) && drinksN() && !isOff(rec)){ rec.drinks = drinksN(); lsSet(LS_HIST, STATE.history); } }catch(e){}
     return _pr(rec);
   }; }
 
@@ -5183,11 +5299,12 @@ const pctRank = (arr, v)=>{ if(!arr.length) return 50; let lo = 0, eq = 0; arr.f
 const RDY_MIN = 14;
 function readiness(iso){
   const M = morningData(), today = M[iso]; const d0 = parseISO(iso);
-  const prior = []; for(let i=1;i<=30;i++){ const k = isoDate(new Date(d0.getTime() - i*864e5)); if(M[k]) prior.push(M[k]); }
+  const prior = []; for(let i=1;i<=30;i++){ const k = isoDate(new Date(d0.getTime() - i*864e5)); if(M[k] && !isSickDay(k)) prior.push(M[k]); }
   /* Heart-rate input: sleeping HR (same-morning, Whoop-style). Resting HR only when sleeping HR has no history yet. */
   const pick = key=>({key, base: prior.filter(e=>e.hrv>0 && e[key]>0)});
   let use = pick("shr"); if(use.base.length < RDY_MIN && !(today && today.shr>0)) { const r = pick("rhr"); if(r.base.length > use.base.length) use = r; }
   const K = use.key, base = use.base, lbl = K==="shr" ? "sleeping HR" : "resting HR";
+  if(isSickDay(iso)) return {sick:true, n:base.length, today, lbl, hrv: today && today.hrv, rhr: today && today[K]};
   if(!today || !(today.hrv>0) || !(today[K]>0)) return base.length>=RDY_MIN ? {missing:true, n:base.length, lbl} : {building:true, n:base.length, today, lbl};
   if(base.length < RDY_MIN) return {building:true, n:base.length, today, lbl};
   const H = base.map(e=>e.hrv), R = base.map(e=>e[K]);
@@ -5199,7 +5316,7 @@ function readiness(iso){
 function hrMaxAll(){ let m = Number(STATE.settings.hrMax)||0; STATE.history.forEach(h=>{ [h.erg&&h.erg.maxHR, h.runLog&&Number(h.runLog.maxHR), h.run&&h.run.maxHR, h.hr&&h.hr.max].forEach(x=>{ if(x>m && x<230) m = x; }); }); return m>=150 ? m : 167; /* fallback: Drew's highest run max HR (Dec 2026) */ }
 function hrRest(){ const v = median(Object.values(morningData()).slice(-30).map(e=>e.rhr||0)); return v || 60; }
 function recLoad(h){
-  if(!h || h.sessionType==="Rest") return null;
+  if(isOff(h)) return null;
   const E = h.erg, L = h.runLog;
   const min = Number(h.durationMin) || (E && E.timeSec ? E.timeSec/60 : 0) || (L && parseFloat(L.minutes)) || 0;
   if(!(min>0)) return null;
@@ -5211,19 +5328,21 @@ function recLoad(h){
 }
 function dayLoad(iso){ let t = 0, est = false; STATE.history.forEach(h=>{ if(h.date===iso){ const l = recLoad(h); if(l){ t += l.load; est = est || l.est; } } }); return {load:t, est}; }
 function loadSummary(){
-  const now = new Date(); let a = 0, c = 0;
-  for(let i=0;i<28;i++){ const v = dayLoad(isoDate(new Date(now.getTime()-i*864e5))).load; if(i<7) a += v; c += v; }
-  const first = STATE.history.filter(h=>h.sessionType!=="Rest").map(h=>h.date).sort()[0];
+  const now = new Date(); let a = 0, c = 0, a2 = 0, c2 = 0, na = 0, nc = 0;
+  for(let i=0;i<28;i++){ const k = isoDate(new Date(now.getTime()-i*864e5)), v = dayLoad(k).load; if(i<7) a += v;
+    if(!isSickDay(k)){ if(i<7){ a2 += v; na++; } c2 += v; nc++; } }
+  const first = STATE.history.filter(h=>!isOff(h)).map(h=>h.date).sort()[0];
   const span = first ? Math.round((now - parseISO(first))/864e5) : 0;
-  const ratio = c>0 && span>=21 ? a/(c/4) : null;
+  /* Daily averages over the days you weren't sick, so a sick spell doesn't read as an unplanned light week. */
+  const ratio = c2>0 && na>0 && nc>=14 && span>=21 ? (a2/na)/(c2/nc) : null;
   return {today: dayLoad(isoDate(now)), week:a, ratio, span};
 }
 function ratioTxt(r){ return r==null ? "builds after 3 weeks" : r>1.5 ? `${r.toFixed(2)} · spike: ease off` : r<0.8 ? `${r.toFixed(2)} · lighter than usual` : `${r.toFixed(2)} · steady build`; }
 function renderReadyCard(){
   const R = readiness(isoDate(new Date())), L = loadSummary(), t = morningData()[isoDate(new Date())] || {};
-  const dial = R.building || R.missing ? `<div class="rdyDial">${R.building ? `${R.n}/${RDY_MIN}` : "—"}</div>` : `<div class="rdyDial ${R.zone}">${R.score}</div>`;
-  const t1 = R.building ? "Readiness: building your baseline" : R.missing ? "Readiness: paste this morning's numbers" : `Readiness ${R.zone==="g"?"green":R.zone==="y"?"yellow":"red"}`;
-  const t2 = R.building ? `${R.n} of ${RDY_MIN} mornings with HRV and ${R.lbl}. Run the morning shortcut each day.` : R.missing ? "Run the morning shortcut, then Paste from Watch / Health." : `HRV ${R.hrv} (usual ${R.hrvMed}) · ${R.lbl} ${R.rhr} (usual ${R.rhrMed})${R.sleep?` · ${R.sleep} h sleep`:''}`;
+  const dial = R.sick ? `<div class="rdyDial" style="color:#F9A8D4;font-size:13px">sick</div>` : R.building || R.missing ? `<div class="rdyDial">${R.building ? `${R.n}/${RDY_MIN}` : "—"}</div>` : `<div class="rdyDial ${R.zone}">${R.score}</div>`;
+  const t1 = R.sick ? "Readiness: sick, not scored" : R.building ? "Readiness: building your baseline" : R.missing ? "Readiness: paste this morning's numbers" : `Readiness ${R.zone==="g"?"green":R.zone==="y"?"yellow":"red"}`;
+  const t2 = R.sick ? `${R.hrv?`HRV ${R.hrv}`:'No HRV yet'}${R.rhr?` · ${R.lbl} ${R.rhr}`:''}. Sick mornings stay out of your baseline, so they don't drag down what counts as normal.` : R.building ? `${R.n} of ${RDY_MIN} mornings with HRV and ${R.lbl}. Run the morning shortcut each day.` : R.missing ? "Run the morning shortcut, then Paste from Watch / Health." : `HRV ${R.hrv} (usual ${R.hrvMed}) · ${R.lbl} ${R.rhr} (usual ${R.rhrMed})${R.sleep?` · ${R.sleep} h sleep`:''}`;
   return `<button class="rdyCard" onclick="goto('readiness')"><div class="rdyTop">${dial}<div style="flex:1;min-width:0"><div class="rdyT1">${t1}</div><div class="rdyT2">${t2}</div></div>${icn('chevRight')}</div>
     <div class="rdyStats"><div><b>${t.sleep||'—'}</b><span>sleep h</span></div><div><b>${t.hrv||'—'}</b><span>HRV</span></div><div><b>${t.low||'—'}</b><span>low HR</span></div><div><b>${L.today.load||0}${L.today.est?'*':''}</b><span>load today</span></div><div><b>${L.week}</b><span>load 7 d</span></div></div></button>`;
 }
@@ -5266,7 +5385,7 @@ function renderReadiness(){
   const M = morningData(), L = loadSummary(), now = new Date();
   let rows = "";
   for(let i=0;i<14;i++){ const d = new Date(now.getTime()-i*864e5), k = isoDate(d), e = M[k] || {}, R = readiness(k), dl = dayLoad(k);
-    rows += `<tr><td${i===0?' style="font-weight:700"':''}>${d.getMonth()+1}/${d.getDate()}</td><td>${R.score?`<span class="dot ${R.zone}"></span>${R.score}`:'—'}</td><td>${e.hrv||'—'}</td><td>${e.shr||'—'}</td><td>${e.low||'—'}</td><td>${e.sleep||'—'}</td><td>${(STATE.settings.vo2||{})[k]||''}</td><td>${dl.load?dl.load+(dl.est?'*':''):''}</td></tr>`; }
+    rows += `<tr><td${i===0?' style="font-weight:700"':''}>${d.getMonth()+1}/${d.getDate()}</td><td>${R.sick?'<span style="color:#F9A8D4">sick</span>':R.score?`<span class="dot ${R.zone}"></span>${R.score}`:'—'}</td><td>${e.hrv||'—'}</td><td>${e.shr||'—'}</td><td>${e.low||'—'}</td><td>${e.sleep||'—'}</td><td>${(STATE.settings.vo2||{})[k]||''}</td><td>${dl.load?dl.load+(dl.est?'*':''):''}</td></tr>`; }
   return `<button class="back" onclick="goto('dashboard')">${icn('chevLeft')} Back</button>
     <div style="font-size:22px;font-weight:800;margin-bottom:12px">Readiness and load</div>
     ${renderReadyCard().replace(`onclick="goto('readiness')"`,'')}
@@ -5302,3 +5421,5 @@ setTimeout(obsMigrate, 2500);
 
 </body>
 </html>
+
+</body></html>
