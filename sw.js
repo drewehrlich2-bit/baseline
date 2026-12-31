@@ -1,5 +1,5 @@
 /* Baseline service worker. Bump VERSION with every upload so phones and iPads pick up the new app. */
-const VERSION = "baseline-2026-12-29";
+const VERSION = "baseline-2026-12-29b";
 const SHELL = ["./", "index.html", "sw.js", "firebase-sdk.js", "manifest.webmanifest"];
 
 self.addEventListener("install", e=>{

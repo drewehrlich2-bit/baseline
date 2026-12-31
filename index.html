@@ -721,11 +721,11 @@ const TIER_NOTES_HOME = {
   Short:"Home: short slots only, supersetted. No core. About 25 min with the Peloton warm-up.",
 };
 const CORE_HOME = {
-  pallof:{name:"Plank Shoulder Tap", type:"Stability · anti-rotation", sets:"2×20 taps", pattern:"core", note:"Feet wide, hips still while each hand taps the opposite shoulder. Home stand-in for the Pallof press (no band)."},
-  copenhagen:{name:"Copenhagen Plank", type:"Stability · anti-lateral flexion", sets:"2×20–25 s each side", pattern:"core", note:"Top leg on the couch seat, keep the hips from dropping. Keep breathing."},
-  woodchop:{name:"DB Woodchop", type:"Dynamic · rotation", sets:"2×10 each side", pattern:"coreDyn", note:"One fixed 20 in both hands, high to low across the body. Rotate through the torso."},
-  rollout:{name:"Plank Walkout", type:"Dynamic · anti-extension", sets:"2×6–8", pattern:"coreDyn", note:"From standing, walk the hands out past the shoulders only as far as the lower back stays neutral, then walk back."},
-  crunch:{name:"DB Crunch", type:"Dynamic · spinal flexion", sets:"2×12–15", pattern:"coreDyn", note:"One fixed 20 on the chest, curl the ribs toward the hips."},
+  pallof:{demo:"core-tap", name:"Plank Shoulder Tap", type:"Stability · anti-rotation", sets:"2×20 taps", pattern:"core", note:"Feet wide, hips still while each hand taps the opposite shoulder. Home stand-in for the Pallof press (no band)."},
+  copenhagen:{demo:"core-copen", name:"Copenhagen Plank", type:"Stability · anti-lateral flexion", sets:"2×20–25 s each side", pattern:"core", note:"Top leg on the couch seat, keep the hips from dropping. Keep breathing."},
+  woodchop:{demo:"core-chop", name:"DB Woodchop", type:"Dynamic · rotation", sets:"2×10 each side", pattern:"coreDyn", note:"One fixed 20 in both hands, high to low across the body. Rotate through the torso."},
+  rollout:{demo:"core-walkout", name:"Plank Walkout", type:"Dynamic · anti-extension", sets:"2×6–8", pattern:"coreDyn", note:"From standing, walk the hands out past the shoulders only as far as the lower back stays neutral, then walk back."},
+  crunch:{demo:"core-crunch", name:"DB Crunch", type:"Dynamic · spinal flexion", sets:"2×12–15", pattern:"coreDyn", note:"One fixed 20 on the chest, curl the ribs toward the hips."},
 };
 
 const LIFT_IDS = new Set([...Object.values(WORKOUTS).flat(), ...Object.values(HOME).flat(), {id:"hspec-chest"}, {id:"spec-chest"}, {id:"spec-chest-press"}, {id:"spec-side"}].map(e=>e.id));
@@ -788,10 +788,10 @@ const SLEEP_OPTIONS = [
 
 const CORE_BANK = {
   pallof:{name:"Pallof Press", type:"Stability · anti-rotation", sets:"2×12 each side", pattern:"core", note:"Press straight out from the chest and resist the rotation."},
-  copenhagen:{name:"Copenhagen Plank", type:"Stability · anti-lateral flexion", sets:"2×20–25 s each side", pattern:"core", note:"Top leg on the bench, keep the hips from dropping. Keep breathing; don't hold your breath."},
-  deadbug:{name:"Dead Bug", type:"Stability · anti-extension", sets:"2×12", pattern:"core", note:"Lower back stays flat on the floor."},
-  hollow:{name:"Hollow Hold", type:"Stability · isometric", sets:"2×30–40 s", pattern:"core", note:"Full-body brace with steady breathing. Never hold your breath."},
-  hanging:{name:"Hanging Leg Raise", type:"Dynamic · hip flexion", sets:"2×8–12", pattern:"coreDyn", note:"Control the descent, no swinging."},
+  copenhagen:{demo:"core-copen", name:"Copenhagen Plank", type:"Stability · anti-lateral flexion", sets:"2×20–25 s each side", pattern:"core", note:"Top leg on the bench, keep the hips from dropping. Keep breathing; don't hold your breath."},
+  deadbug:{demo:"core-deadbug", name:"Dead Bug", type:"Stability · anti-extension", sets:"2×12", pattern:"core", note:"Lower back stays flat on the floor."},
+  hollow:{demo:"core-hollow", name:"Hollow Hold", type:"Stability · isometric", sets:"2×30–40 s", pattern:"core", note:"Full-body brace with steady breathing. Never hold your breath."},
+  hanging:{demo:"core-hanging", name:"Hanging Leg Raise", type:"Dynamic · hip flexion", sets:"2×8–12", pattern:"coreDyn", note:"Control the descent, no swinging."},
   woodchop:{name:"Cable Woodchop", type:"Dynamic · rotation", sets:"2×10 each side", pattern:"coreDyn", note:"Rotate through the torso, not just the arms."},
   rollout:{name:"Ab Wheel Rollout", type:"Dynamic · anti-extension", sets:"2×8–10", pattern:"coreDyn", note:"Only as far as the lower back stays neutral."},
   crunch:{name:"Weighted Cable Crunch", type:"Dynamic · spinal flexion", sets:"2×10–12", pattern:"coreDyn", note:"Kneeling, curl the ribs toward the hips."},
@@ -2240,7 +2240,8 @@ function lastFor(id, block, name, place){
     if(twoBlocks && (r.repBlock||"hyp")!==block) continue;
     const e = r.exercises.find(x=>(x.id===id || (key && exKey(exName(x))===key && recPlace(r)===pl)) && (x.reps1||x.reps2));
     if(e){ const w1 = parseFloat(e.weight), w2 = parseFloat(e.weight2!=null && e.weight2!=="" ? e.weight2 : e.weight);
-      return {date:r.date, w:w1, w1, w2, r1:parseInt(e.reps1,10), r2:parseInt(e.reps2,10)}; }
+      let lw = w2; const all = [[w1, parseInt(e.reps1,10)], [w2, parseInt(e.reps2,10)], ...(e.more||[]).map(m=>{ const w = parseFloat(m.weight); if(!isNaN(w)) lw = w; return [isNaN(w) ? lw : w, parseInt(m.reps,10)]; })].filter(x=>!isNaN(x[1]));
+      return {date:r.date, w:w1, w1, w2, r1:parseInt(e.reps1,10), r2:parseInt(e.reps2,10), all}; }
   }
   return null;
 }
@@ -2267,10 +2268,13 @@ function progCall0(ex){
   const S = [[last.w1,last.r1],[last.w2,last.r2]].filter(x=>!isNaN(x[1]));
   if(!S.length) return null;
   const ws = S.map(x=>x[0]), noW = ws.every(w=>isNaN(w)), sameW = ws.every(w=>w===ws[0] || (isNaN(w) && isNaN(ws[0])));
-  const lastTxt = noW ? `${S.map(x=>x[1]).join(" / ")} reps` : sameW ? `${fmtLb(ws[0])} lb × ${S.map(x=>x[1]).join(" / ")}` : S.map(x=>`${isNaN(x[0])?"":fmtLb(x[0])+"×"}${x[1]}`).join(", ");
+  /* Every set from last time (Dec 2026 review): "4 sets · 40 lb × 12 / 10 / 10 / 9". The weight call below still reads sets 1–2. */
+  const SA = last.all && last.all.length ? last.all : S, wa = SA.map(x=>x[0]), noWA = wa.every(w=>isNaN(w)), sameWA = wa.every(w=>w===wa[0] || (isNaN(w) && isNaN(wa[0])));
+  const lastTxt = `${SA.length} set${SA.length===1?"":"s"} · ` + (noWA ? `${SA.map(x=>x[1]).join(" / ")} reps` : sameWA ? `${fmtLb(wa[0])} lb × ${SA.map(x=>x[1]).join(" / ")}` : SA.map(x=>`${isNaN(x[0])?"":fmtLb(x[0])+"×"}${x[1]}`).join(", "));
+  const bs = SA.length>2 ? "Sets 1 and 2" : "Both sets";
   const allTop = S.length===2 && S.every(x=>x[1]>=rng[1]);
   if(noW || !p.inc){
-    if(allTop) return {cls:"up", text:`Last: ${lastTxt}. Both sets at ${rng[1]}+: ${p.inc===0?"the load can't go up here, so lower over 4 s and pause 1 s in the stretch":"add 2 reps or a slower lowering"} today.`, s1: noW?null:ws[0], s2: noW?null:(ws[1]!=null?ws[1]:ws[0])};
+    if(allTop) return {cls:"up", text:`Last: ${lastTxt}. ${bs} at ${rng[1]}+: ${p.inc===0?"the load can't go up here, so lower over 4 s and pause 1 s in the stretch":"add 2 reps or a slower lowering"} today.`, s1: noW?null:ws[0], s2: noW?null:(ws[1]!=null?ws[1]:ws[0])};
     return {cls:"", text:`Last: ${lastTxt}. Beat it by a rep.`, s1: noW?null:ws[0], s2: noW?null:(ws[1]!=null?ws[1]:ws[0])};
   }
   const call = ([w,r]) => isNaN(w) ? null : r>=rng[1] ? {w:w+p.inc, d:"up"} : r<rng[0] ? {w:w-p.inc, d:"down"} : {w, d:"stay"};
@@ -2278,7 +2282,7 @@ function progCall0(ex){
   const why = c => c.d==="up" ? `hit ${rng[1]}, +${p.inc}` : c.d==="down" ? `under ${rng[0]}, −${p.inc}` : "stay, beat the reps";
   const cls = (c1 && c1.d==="up" && c2 && c2.d==="up") ? "up" : ((c1 && c1.d==="down") || (c2 && c2.d==="down")) ? "down" : "";
   let text;
-  if(c1 && c2 && c1.w===c2.w && c1.d===c2.d) text = `Last: ${lastTxt}. ${c1.d==="up" ? `Both sets hit ${rng[1]}: use ${fmtLb(c1.w)} lb.` : c1.d==="down" ? `Both under ${rng[0]}: use ${fmtLb(c1.w)} lb.` : `Stay at ${fmtLb(c1.w)} lb and beat those reps.`}`;
+  if(c1 && c2 && c1.w===c2.w && c1.d===c2.d) text = `Last: ${lastTxt}. ${c1.d==="up" ? `${bs} hit ${rng[1]}: use ${fmtLb(c1.w)} lb.` : c1.d==="down" ? `${bs==="Both sets"?"Both":bs} under ${rng[0]}: use ${fmtLb(c1.w)} lb.` : `Stay at ${fmtLb(c1.w)} lb and beat those reps.`}`;
   else text = `Last: ${lastTxt}. Set 1: ${c1 ? fmtLb(c1.w)+" lb ("+why(c1)+")" : "—"}. Set 2: ${c2 ? fmtLb(c2.w)+" lb ("+why(c2)+")" : "—"}.`;
   return {cls, text, s1:c1?c1.w:null, s2:c2?c2.w:null, suggest:c1?c1.w:null};
 }
@@ -2629,7 +2633,8 @@ function exerciseCard(ex, allowLog, ctx){
   </div>`;
 }
 function coreCard(c){
-  return `<div class="exCard"><div class="head"><div class="icon">${patIcn(c.pattern)}</div><div class="name">${c.name}</div></div><div class="tag">${c.type}</div><div class="target">${c.sets}</div><div class="note">${c.note}</div></div>`;
+  const ex = {id:c.demo||"", name:c.name}, key = "core_"+(c.demo||"x");
+  return `<div class="exCard"><div class="head"><div class="icon">${patIcn(c.pattern)}</div><div class="name">${c.name}</div></div><div class="tag">${c.type}</div><div class="target">${c.sets}</div><div class="note">${c.note}</div>${c.demo ? `<div style="margin-top:8px">${animBtn(ex, key)}</div>${animPanel(ex, key)}` : ""}</div>`;
 }
 const EFFORT_CALLOUT = `<div class="callout red">${ICONS.alert}<div class="t"><b>Stop every set with 1–2 clean reps left.</b> Exhale through the hard part of every rep, never hold your breath. No rest-pause, forced reps, partials or drop sets.</div></div>`;
 const COOLDOWN_CALLOUT = `<div class="callout green">${ICONS.check}<div class="t"><b>5-minute easy cooldown</b> (walk or spin) before you leave.</div></div>`;
@@ -3251,6 +3256,39 @@ const ANIM = (()=>{
   D["pc-pushup"] = {name:"Feet-Elevated Deficit Push-up", props:[["rect",124,100,30,28]], db:null,
     a:{H:[42,90],N:[52,96],E:[51,111],W:[50,126],P:[96,98],K:[118,99],A:[138,100]}, b:{H:[44,111],N:[54,115],E:[66,113],W:[50,126],P:[98,107],K:[118,104],A:[138,100]},
     cues:["Lower the chest to the hands, 3 s", "Push back up"], tempo:[2.6,0.3,1.0,0.4]};
+  /* Core rotation (Dec 2026 review). Plank and floor moves are drawn side-on, head to the left. */
+  const PL = {H:[40,95],N:[50,100],E:[50,113],W:[50,126],E2:[49,113],W2:[49,126],P:[92,110],K:[116,116],A:[140,122],K2:[116,115],A2:[140,121]};
+  D["core-tap"] = {name:"Plank Shoulder Tap", props:[["mat",14,128,140]], db:null, far:true, farArm:true,
+    a:{...PL}, b:{...PL, E:[62,110], W:[53,101]},
+    cues:["Tap the opposite shoulder, hips still", "Hand back down, then switch sides"], tempo:[0.6,0.3,0.6,0.3]};
+  D["core-copen"] = {name:"Copenhagen Plank", props:[["rect",120,100,32,28],["mat",14,128,100]], db:null, far:true,
+    a:{H:[38,104],N:[48,109],E:[48,126],W:[64,126],P:[92,119],K:[116,106],A:[138,100],K2:[112,120],A2:[124,127]},
+    b:{H:[38,101],N:[48,106],E:[48,126],W:[64,126],P:[92,103],K:[116,101],A:[138,100],K2:[112,112],A2:[124,122]},
+    cues:["Top leg up: lift the hips in line, then hold and breathe", "Lower slowly"], tempo:[1.2,2.0,1.2,0.6]};
+  D["core-chop"] = {name:"DB Woodchop", props:[], db:"W", far:true,
+    a:{H:[98,18],N:[97,30],E:[108,17],W:[116,5],P:[96,70],K:[98,97],A:[100,121],K2:[92,97],A2:[88,121]},
+    b:{H:[102,25],N:[100,37],E:[106,54],W:[100,70],P:[95,74],K:[101,99],A:[100,121],K2:[91,99],A2:[88,121]},
+    cues:["Chop high to low across the body, rotate through the torso", "Back up with control"], tempo:[0.9,0.3,1.4,0.3]};
+  D["core-walkout"] = {name:"Plank Walkout", props:[["mat",14,128,140]], db:null,
+    a:{H:[82,116],N:[88,106],E:[87,116],W:[86,126],P:[110,74],K:[114,98],A:[118,122]},
+    b:{H:[20,97],N:[30,102],E:[30,114],W:[30,126],P:[72,111],K:[96,116],A:[118,122]},
+    cues:["Walk the hands out only as far as the lower back stays neutral", "Walk back in"], tempo:[1.8,0.6,1.8,0.6]};
+  D["core-crunch"] = {name:"DB Crunch", props:[["mat",14,128,140]], db:"W",
+    a:{H:[30,118],N:[42,122],E:[54,118],W:[48,114],P:[82,124],K:[104,104],A:[124,124]},
+    b:{H:[40,100],N:[50,108],E:[62,106],W:[56,100],P:[82,124],K:[104,104],A:[124,124]},
+    cues:["Curl the ribs toward the hips", "Lower slowly"], tempo:[0.8,0.5,1.4,0.4]};
+  D["core-deadbug"] = {name:"Dead Bug", props:[["mat",14,128,140]], db:null, far:true, farArm:true,
+    a:{H:[30,118],N:[42,122],E:[44,107],W:[44,93],E2:[43,107],W2:[43,93],P:[82,124],K:[84,99],A:[108,99],K2:[83,99],A2:[107,99]},
+    b:{H:[30,118],N:[42,122],E:[44,107],W:[44,93],E2:[29,120],W2:[16,120],P:[82,124],K:[106,119],A:[130,123],K2:[83,99],A2:[107,99]},
+    cues:["Lower the opposite arm and leg, low back flat", "Return, then switch sides"], tempo:[1.6,0.4,1.2,0.3]};
+  D["core-hollow"] = {name:"Hollow Hold", props:[["mat",8,128,146]], db:null,
+    a:{H:[26,120],N:[38,124],E:[24,124],W:[12,123],P:[80,125],K:[106,125],A:[132,125]},
+    b:{H:[31,108],N:[42,114],E:[30,106],W:[18,102],P:[82,125],K:[108,118],A:[133,110]},
+    cues:["Lift shoulders and legs, low back pressed down", "Hold and breathe, then lower"], tempo:[1.0,2.5,1.0,0.8]};
+  D["core-hanging"] = {name:"Hanging Leg Raise", props:[["line",70,6,130,6]], db:null,
+    a:{H:[104,20],N:[97,30],E:[98,18],W:[98,7],P:[97,70],K:[97,97],A:[98,121]},
+    b:{H:[104,20],N:[97,30],E:[98,18],W:[98,7],P:[96,70],K:[123,71],A:[146,80]},
+    cues:["Raise the legs, no swinging", "Lower with control, 2 s"], tempo:[1.2,0.4,2.0,0.4]};
   /* Bodyweight-free variants share a demo with their base exercise */
   D["hb-goblet"] = D["hl-goblet"]; D["ha-inc"] = D["hab-incpress"]; D["hb-press"] = D["hbb-press"]; D["hc-lat"] = D["ha-lat"]; D["e-lat"] = D["ha-lat"]; D["hb-pull"] = D["m2-chin"] = D["ha-pull"]; D["mu-curl"] = D["mu-hammer"] = D["hc-hammer"]; D["mu-tri"] = D["ha-ohtri"]; D["e-row"] = D["hc-row"] = D["hanb-row"] = D["hu-csrow-nb"] = D["hu-borow"]; D["m2-floorpress"] = D["hbb-press"]; D["e-pushup"] = D["hc-chest"] = D["pc-pushup"]; D["hspec-side"] = D["ps-leanlat"];
   return D;
